@@ -3,14 +3,15 @@ Verification tests for Part 2 of the LangChain/LangGraph migration:
 - 2a: interview_graph functions (generate_questions, generate_summary, generate_dsa_questions, evaluate_dsa_solution, generate_dsa_summary)
 - 2b: roadmap_graph assessment validation & retry behavior (MCQ options, correct index, missing phase, question count)
 - 2c: resume prompt rules verification
-- 2d: chat_graph & RAG graceful degradation (user_id=None, retrieve raises, no DATABASE_URL, SSE streaming)
+- 2d: chat context and SSE streaming
 - 2e: dead-code checks
 """
 
 import pytest
 import asyncio
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessageChunk
 
 from app.main import app
 from app import schemas
@@ -401,13 +402,13 @@ def test_resume_prompts_preserve_strict_rules():
 # 2d. Chat Graph & RAG Graceful Degradation
 # ═══════════════════════════════════════════════════════════════════════
 
-def test_chat_graph_stream_chat_user_id_none():
-    """Verify stream_chat works without error when user_id is None."""
+def test_chat_graph_streams_without_context():
+    """Verify stream_chat works without error without candidate context."""
     async def _run():
         with patch("app.graphs.chat_graph.get_streaming_model") as mock_model:
             async def fake_astream(messages):
-                yield MagicMock(content="Hello ")
-                yield MagicMock(content="there!")
+                yield AIMessageChunk(content="Hello ")
+                yield AIMessageChunk(content="there!")
 
             mock_instance = MagicMock()
             mock_instance.astream = fake_astream
@@ -417,27 +418,24 @@ def test_chat_graph_stream_chat_user_id_none():
             async for chunk in chat_graph.stream_chat(
                 messages=[{"role": "user", "content": "Hi"}],
                 system="You are helpful.",
-                user_id=None,
             ):
                 tokens.append(chunk)
 
-            assert "data: Hello \n\n" in tokens
-            assert "data: there!\n\n" in tokens
+            assert 'data: "Hello "\n\n' in tokens
+            assert 'data: "there!"\n\n' in tokens
             assert tokens[-1] == "data: [DONE]\n\n"
 
     asyncio.run(_run())
 
 
-def test_chat_graph_stream_chat_retrieve_raises():
-    """Verify stream_chat catches retrieval error and proceeds gracefully."""
+def test_chat_graph_includes_candidate_context():
+    """Verify stream_chat includes backend-supplied context and preserves newlines."""
     async def _run():
-        with patch("app.graphs.chat_graph.retrieve", side_effect=RuntimeError("DB disconnected")), \
-             patch("app.graphs.chat_graph.get_streaming_model") as mock_model:
-
+        with patch("app.graphs.chat_graph.get_streaming_model") as mock_model:
             async def fake_astream(messages):
-                yield MagicMock(content="Answer ")
-                yield MagicMock(content="without RAG.")
-
+                assert "Python resume" in messages[1].content
+                yield AIMessageChunk(content="Answer\n")
+                yield AIMessageChunk(content="with context.")
             mock_instance = MagicMock()
             mock_instance.astream = fake_astream
             mock_model.return_value = mock_instance
@@ -446,12 +444,12 @@ def test_chat_graph_stream_chat_retrieve_raises():
             async for chunk in chat_graph.stream_chat(
                 messages=[{"role": "user", "content": "Help me with resume"}],
                 system="You are helpful.",
-                user_id="user-123",
+                context=["Python resume"],
             ):
                 tokens.append(chunk)
 
-            assert "data: Answer \n\n" in tokens
-            assert "data: without RAG.\n\n" in tokens
+            assert 'data: "Answer\\n"\n\n' in tokens
+            assert 'data: "with context."\n\n' in tokens
             assert tokens[-1] == "data: [DONE]\n\n"
 
     asyncio.run(_run())
@@ -471,15 +469,12 @@ def test_rag_retrieve_returns_empty_list_without_database_url(monkeypatch):
 
 def test_chat_router_stream_sse_endpoint():
     """Verify /chat/stream router endpoint streams SSE properly."""
-    with patch("app.graphs.chat_graph.get_streaming_model") as mock_model, \
-         patch("app.graphs.chat_graph.retrieve", new_callable=AsyncMock) as mock_retrieve:
-
-        mock_retrieve.return_value = []
+    with patch("app.graphs.chat_graph.get_streaming_model") as mock_model:
 
         async def fake_astream(messages):
-            yield MagicMock(content="Career ")
-            yield MagicMock(content="Coaching ")
-            yield MagicMock(content="Advice")
+            yield AIMessageChunk(content="Career ")
+            yield AIMessageChunk(content="Coaching ")
+            yield AIMessageChunk(content="Advice")
 
         mock_instance = MagicMock()
         mock_instance.astream = fake_astream
@@ -503,7 +498,7 @@ def test_chat_router_stream_sse_endpoint():
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/event-stream")
         content = response.text
-        assert "data: Career \n\n" in content
-        assert "data: Coaching \n\n" in content
-        assert "data: Advice\n\n" in content
+        assert 'data: "Career "\n\n' in content
+        assert 'data: "Coaching "\n\n' in content
+        assert 'data: "Advice"\n\n' in content
         assert "data: [DONE]\n\n" in content

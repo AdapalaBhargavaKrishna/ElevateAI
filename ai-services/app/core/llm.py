@@ -16,7 +16,13 @@ GROQ_MODEL = "openai/gpt-oss-20b"
 
 Task = Literal["resume", "interview", "roadmap", "assessment", "chat"]
 
-GROQ_PRIMARY_TASKS: set = {"resume", "chat"}
+GROQ_PRIMARY_TASKS: set[Task] = {"chat"}
+
+
+def _providers(task: Task, temperature: float, max_tokens: int):
+    groq = _build_groq(temperature, max_tokens)
+    gemini = _build_gemini(temperature, max_tokens)
+    return (groq, gemini) if task in GROQ_PRIMARY_TASKS else (gemini, groq)
 
 
 def _build_groq(temperature: float, max_tokens: int) -> ChatGroq:
@@ -46,18 +52,13 @@ def get_chat_model(
     Returns a chat model for the given task, with automatic fallback to the
     other provider on any error (auth, 429, 503, timeout, etc.).
 
-    task="resume" or task="chat"            -> Groq primary, Gemini fallback
-    task="interview"/"roadmap"/"assessment" -> Gemini primary, Groq fallback
+    Chat uses Groq first. The generation and evaluation workflows use Gemini first.
 
     This replaces _is_auth_error / _is_transient_error / the manual
     exponential-backoff loops / _call_llm / _call_gemini from the old client.
     """
-    groq = _build_groq(temperature, max_tokens)
-    gemini = _build_gemini(temperature, max_tokens)
-
-    if task in GROQ_PRIMARY_TASKS:
-        return groq.with_fallbacks([gemini])
-    return gemini.with_fallbacks([groq])
+    primary, fallback = _providers(task, temperature, max_tokens)
+    return primary.with_fallbacks([fallback])
 
 
 def get_structured_llm(
@@ -74,8 +75,10 @@ def get_structured_llm(
     Replaces _clean_json / _parse_json_safe / _validate_json + the
     MAX_RETRIES=3 manual repair loop from generate_json().
     """
-    llm = get_chat_model(task=task, temperature=temperature, max_tokens=max_tokens)
-    return llm.with_structured_output(schema)
+    primary, fallback = _providers(task, temperature, max_tokens)
+    return primary.with_structured_output(schema).with_fallbacks([
+        fallback.with_structured_output(schema)
+    ])
 
 
 def get_streaming_model(temperature: float = 0.7, max_tokens: int = 1024) -> Runnable:

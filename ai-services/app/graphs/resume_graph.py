@@ -393,7 +393,7 @@ def _parse_node(state: ResumeState) -> ResumeState:
     messages = parse_prompt.format_messages(raw_text=state["raw_text"])
     structured_llm = get_structured_llm(schemas.ResumeParseResult, task="resume")
     parsed: schemas.ResumeParseResult = structured_llm.invoke(messages)
-    return {**state, "parsed_resume": parsed.model_dump()}
+    return {"parsed_resume": parsed.model_dump()}
 
 
 def _skills_node(state: ResumeState) -> ResumeState:
@@ -403,7 +403,7 @@ def _skills_node(state: ResumeState) -> ResumeState:
     )
     structured_llm = get_structured_llm(schemas.SkillsAnalysis, task="resume")
     skills: schemas.SkillsAnalysis = structured_llm.invoke(messages)
-    return {**state, "skills_analysis": skills.model_dump()}
+    return {"skills_analysis": skills.model_dump()}
 
 
 def _score_node(state: ResumeState) -> ResumeState:
@@ -444,7 +444,7 @@ def _score_node(state: ResumeState) -> ResumeState:
         score_result["weaknesses"] = []
         score_result["verdict"] = ""
 
-    return {**state, "score": score_result}
+    return {"score": score_result}
 
 
 def _ats_node(state: ResumeState) -> ResumeState:
@@ -474,7 +474,7 @@ def _ats_node(state: ResumeState) -> ResumeState:
                 "Paste the JD to see how well your resume matches."
             ),
         }
-        return {**state, "ats": ats_result}
+        return {"ats": ats_result}
 
     # JD-match mode
     resume_text = json.dumps(parsed)
@@ -571,13 +571,12 @@ def _ats_node(state: ResumeState) -> ResumeState:
             "mode":            "format_only",
         }
 
-    return {**state, "ats": ats_result}
+    return {"ats": ats_result}
 
 
 def _merge_node(state: ResumeState) -> ResumeState:
     """Combine all results into the final response."""
     return {
-        **state,
         "result": {
             "parsed_resume":   state["parsed_resume"],
             "skills_analysis": state["skills_analysis"],

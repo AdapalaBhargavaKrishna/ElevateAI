@@ -94,7 +94,7 @@ QUESTION_GEN_INTERVIEW_MODE = """You are a strict technical interviewer.
 
 LEVEL_CONTEXT = {
     "fresher": "0-1 years of experience, recently graduated",
-    "junior": "0-1 years of experience, recently graduated",
+    "junior": "up to 2 years of professional experience",
     "mid": "2-4 years of experience, has worked on real projects",
     "senior": "5+ years of experience, leads teams and systems",
 }

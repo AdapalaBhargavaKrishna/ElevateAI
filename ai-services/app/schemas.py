@@ -9,6 +9,7 @@ from enum import Enum
 # ═══════════════════════════════════════════════════════════════════════
 
 class ExperienceLevel(str, Enum):
+    fresher = "fresher"
     junior = "junior"
     mid = "mid"
     senior = "senior"
@@ -33,6 +34,7 @@ class InterviewStartRequest(BaseModel):
     timer_enabled: bool = False
     time_per_question: Optional[int] = Field(None, ge=30, le=300)
     mode: Optional[str] = "interview"
+    candidate_context: str = Field(default="", max_length=1800)
 
     @field_validator("interview_type")
     def normalize_interview_type(cls, value: str) -> str:

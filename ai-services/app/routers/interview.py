@@ -22,6 +22,7 @@ def start_interview(
         difficulty=request.difficulty,
         count=request.question_count,
         mode=request.mode or "interview",
+        candidate_context=request.candidate_context,
     )
 
     return schemas.InterviewStartResponse(

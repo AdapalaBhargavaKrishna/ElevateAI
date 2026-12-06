@@ -5,6 +5,7 @@ from app.routers import interview
 from app.routers import resume
 from app.routers import roadmap
 from app.routers import chat
+from app.routers import jobs
 
 app = FastAPI(
     title="ElevateAI AI Engine",
@@ -30,6 +31,7 @@ app.include_router(roadmap.router, tags=["Roadmap"])
 
 # Chat routes (/chat/stream)
 app.include_router(chat.router, tags=["Chat"])
+app.include_router(jobs.router, tags=["Jobs"])
 
 
 @app.get("/health")

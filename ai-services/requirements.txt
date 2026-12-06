@@ -12,4 +12,5 @@ langchain
 langchain-groq
 langchain-google-genai
 langgraph
-asyncpg
+asyncpg
+httpx

@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2000
 
     GROQ_API_KEY: str
+    ADZUNA_APP_ID: str = ""
+    ADZUNA_APP_KEY: str = ""
 
     INTERNAL_API_KEY: str
 

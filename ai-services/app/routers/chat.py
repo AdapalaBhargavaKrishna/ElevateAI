@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.config import settings
 from app.graphs import chat_graph
 
@@ -24,6 +24,7 @@ class UserContext(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     userContext: UserContext
+    context: list[str] = Field(default_factory=list, max_length=10)
 
 
 @router.post("/stream")
@@ -39,8 +40,6 @@ async def chat_stream(
     system = f"""You are an expert AI Career Assistant for ElevateAI.
 You are helping {ctx.fullName}, targeting the role: {ctx.careerGoal or 'not specified'}.
 Current skills: {', '.join(ctx.skills) or 'not specified'}.
-Avg interview score: {ctx.avgInterviewScore}%.
-Roadmap completion: {ctx.roadmapProgress}%.
 Be specific, actionable, encouraging, and concise."""
 
     messages = [{"role": m.role, "content": m.content} for m in request.messages]
@@ -49,7 +48,7 @@ Be specific, actionable, encouraging, and concise."""
         chat_graph.stream_chat(
             messages=messages,
             system=system,
-            user_id=x_user_id,
+            context=request.context,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
