@@ -5,6 +5,7 @@ import { spawn } from "child_process";
 import {
     AIServiceHttpError,
     aiStartInterview,
+    aiExtractInterviewDocument,
     aiSubmitAnswer,
     aiGetSummary,
     aiStartDSAInterview,
@@ -48,17 +49,59 @@ function normalizeInterviewType(rawType: string): string {
 // ─── POST /interview/start ────────────────────────────────────────────────────
 // Creates an InterviewSession row, calls Python AI to get the first question,
 // saves that question, and returns everything the frontend needs.
+async function extractInterviewDocuments(req: Request, userId: string) {
+    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const resume = files?.resume?.[0];
+    const jdFile = files?.jobDescriptionFile?.[0];
+    const pastedJd = typeof req.body?.jobDescription === "string" ? req.body.jobDescription.trim() : "";
+    const source = req.body?.documentSource;
+    if (source && !["resume", "resume_jd"].includes(source)) {
+        throw new AIServiceHttpError(400, "Invalid interview document source.");
+    }
+    if ((source || jdFile || pastedJd) && !resume) {
+        throw new AIServiceHttpError(400, "Upload a resume to start a document-based interview.");
+    }
+    if (source === "resume_jd" && !jdFile && !pastedJd) {
+        throw new AIServiceHttpError(400, "Paste or upload a job description.");
+    }
+    if (!resume) return {};
+
+    async function extract(file: Express.Multer.File, label: string) {
+        try {
+            return await aiExtractInterviewDocument(userId, file);
+        } catch (error) {
+            if (error instanceof AIServiceHttpError && error.status < 500) {
+                throw new AIServiceHttpError(error.status, `${label}: ${error.detail}`);
+            }
+            throw new AIServiceHttpError(502, `Could not read the ${label.toLowerCase()}. Try again shortly.`);
+        }
+    }
+    const [resumeText, uploadedJd] = await Promise.all([
+        extract(resume, "Resume"),
+        jdFile ? extract(jdFile, "Job description") : "",
+    ]);
+    return { resume_text: resumeText.slice(0, 8000), job_description: (uploadedJd || pastedJd).slice(0, 6000) };
+}
+
 export async function startInterview(req: Request, res: Response) {
     try {
         const userId = (req as any).userId as string;
-        const { role, level, interviewType, difficulty, questionCount, timerEnabled, timePerQuestion, mode } = req.body;
+        const { role: configuredRole, level, interviewType: configuredType, difficulty, questionCount, timerEnabled, timePerQuestion, mode } = req.body;
 
-        if (!role || !level || !interviewType || !difficulty || !questionCount) {
+        if (!level || !difficulty || !questionCount) {
             return res.status(400).json({ message: "Missing required fields." });
         }
 
+        const documents = await extractInterviewDocuments(req, userId);
+        const role = documents.resume_text
+            ? (documents.job_description ? "Resume + job description" : "Resume")
+            : configuredRole;
+        const interviewType = documents.resume_text ? "document" : configuredType;
+        if (!role || !interviewType) {
+            return res.status(400).json({ message: "Select an interview category and role or upload a resume." });
+        }
         const normalizedInterviewType = normalizeInterviewType(interviewType);
-        const [resume, lastSession] = await Promise.all([
+        const [resume, lastSession] = documents.resume_text ? [null, null] : await Promise.all([
             prisma.resumeAnalysis.findFirst({
                 where: { userId }, orderBy: { createdAt: "desc" },
                 select: { skills: true, summary: true },
@@ -80,6 +123,7 @@ export async function startInterview(req: Request, res: Response) {
             time_per_question: timePerQuestion ?? null,
             mode: mode ?? "interview",
             candidate_context: resume || lastSession ? JSON.stringify({ resume, lastSession }).slice(0, 1800) : "",
+            ...documents,
         }, 90000);
 
         const generatedQuestions = aiResponse.questions?.length
@@ -600,11 +644,13 @@ export async function startDsaInterview(req: Request, res: Response) {
             return res.status(400).json({ message: "questionCount must be between 1 and 3." });
         }
 
+        const documents = await extractInterviewDocuments(req, userId);
         const aiResponse = await aiStartDSAInterview(userId, {
             role,
             level,
             difficulty,
             question_count: questionCount,
+            ...documents,
         });
 
         const session = await prisma.interviewSession.create({

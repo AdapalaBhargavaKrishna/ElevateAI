@@ -1,6 +1,25 @@
 // lib/interview.api.ts
 import { api } from './axios';
 
+export type InterviewDocumentInput = {
+    resume: File;
+    jobDescription?: string;
+    jobDescriptionFile?: File;
+};
+
+function startPayload(options: StartInterviewRequest | DSAStartRequest, documents?: InterviewDocumentInput) {
+    if (!documents) return options;
+    const body = new FormData();
+    body.append('resume', documents.resume);
+    if (documents.jobDescriptionFile) body.append('jobDescriptionFile', documents.jobDescriptionFile);
+    body.append('options', JSON.stringify({
+        ...options,
+        documentSource: documents.jobDescription || documents.jobDescriptionFile ? 'resume_jd' : 'resume',
+        jobDescription: documents.jobDescription,
+    }));
+    return body;
+}
+
 export interface StartInterviewRequest {
     role: string;
     level: string;
@@ -96,8 +115,12 @@ export interface SessionHistory {
 export interface InterviewSessionDetail extends SessionHistory {
     questions: {
         id: string;
+        questionIndex: number;
         questionText: string;
         userAnswer: string | null;
+        category: string | null;
+        hintLevel1: string | null;
+        hintLevel2: string | null;
         overallScore: number | null;
         strengths: string | null;
         weaknesses: string | null;
@@ -168,8 +191,8 @@ export interface DSAEvaluateResponse {
 
 // Interview API calls
 export const interviewApi = {
-    start: async (data: StartInterviewRequest): Promise<StartInterviewResponse> => {
-        const response = await api.post('/interview/start', data);
+    start: async (data: StartInterviewRequest, documents?: InterviewDocumentInput): Promise<StartInterviewResponse> => {
+        const response = await api.post('/interview/start', startPayload(data, documents), documents ? { headers: { 'Content-Type': false } } : undefined);
         return response.data;
     },
 
@@ -194,7 +217,7 @@ export const interviewApi = {
     },
 
     getSessionDetail: async (sessionId: string): Promise<{ session: InterviewSessionDetail }> => {
-        const response = await api.get(`/interview/session/${sessionId}`);
+        const response = await api.get(`/interview/session/${encodeURIComponent(sessionId)}`);
         return response.data;
     },
 
@@ -203,8 +226,8 @@ export const interviewApi = {
         return response.data;
     },
 
-    dsaStart: async (data: DSAStartRequest): Promise<DSAStartResponse> => {
-        const response = await api.post('/interview/dsa-start', data);
+    dsaStart: async (data: DSAStartRequest, documents?: InterviewDocumentInput): Promise<DSAStartResponse> => {
+        const response = await api.post('/interview/dsa-start', startPayload(data, documents), documents ? { headers: { 'Content-Type': false } } : undefined);
         return response.data;
     },
 

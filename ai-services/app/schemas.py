@@ -25,7 +25,12 @@ class Difficulty(str, Enum):
     medium = "medium"
     hard = "hard"
 
-class InterviewStartRequest(BaseModel):
+class InterviewDocuments(BaseModel):
+    resume_text: str = Field(default="", max_length=8000)
+    job_description: str = Field(default="", max_length=6000)
+
+
+class InterviewStartRequest(InterviewDocuments):
     role: str = Field(..., min_length=1, max_length=255)
     level: ExperienceLevel
     interview_type: str = Field(..., min_length=1, max_length=100)
@@ -122,7 +127,7 @@ class SessionSummaryResponse(BaseModel):
     final_score: float
     verdict: str
 
-class DSAStartRequest(BaseModel):
+class DSAStartRequest(InterviewDocuments):
     role: str = Field(..., min_length=1, max_length=255)
     level: ExperienceLevel
     difficulty: Difficulty

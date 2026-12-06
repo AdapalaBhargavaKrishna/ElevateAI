@@ -7,11 +7,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     Mic, Play, History, Settings, Users, Brain, Target, ListChecks, X,
     Zap, GraduationCap, Code2, ChevronRight, Network, Heart, Cpu,
-    Database, Cloud, Shield, Smartphone, BarChart2, Boxes, GitBranch, Wrench, Loader2, Maximize2, Minimize2
+    Database, Cloud, Shield, Smartphone, BarChart2, Boxes, GitBranch, Wrench, Loader2, Maximize2, Minimize2, FileText
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { interviewApi } from "@/app/lib/interview.api";
+import { interviewApi, type InterviewDocumentInput } from "@/app/lib/interview.api";
 import toast from "react-hot-toast";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -112,8 +112,26 @@ export default function InterviewCoachPage() {
     const [config, setConfig] = useState({ level: "mid", difficulty: "medium", questionCount: 3 });
     const [isStarting, setIsStarting] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [documentSource, setDocumentSource] = useState<"standard" | "resume" | "resume_jd">("standard");
+    const [resumeFile, setResumeFile] = useState<File | null>(null);
+    const [jdFile, setJdFile] = useState<File | null>(null);
+    const [jobDescription, setJobDescription] = useState("");
+    const [documentError, setDocumentError] = useState("");
+    const needsResume = documentSource !== "standard";
+    const needsJd = documentSource === "resume_jd";
+    const canStart = (!needsResume || !!resumeFile) && (!needsJd || !!jdFile || !!jobDescription.trim());
 
-    const isDsa = categoryType === "technical" && selectedDomain === "dsa";
+    function setDocument(file: File | undefined, setter: (value: File | null) => void) {
+        if (file && (!/\.(pdf|docx)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)) {
+            setter(null);
+            setDocumentError("Choose a non-empty PDF or DOCX up to 10 MB.");
+            return;
+        }
+        setter(file ?? null);
+        setDocumentError("");
+    }
+
+    const isDsa = !needsResume && categoryType === "technical" && selectedDomain === "dsa";
     const activeQuestionCounts = isDsa ? dsaQuestionCounts : defaultQuestionCounts;
 
     // Auto-adjust questionCount when switching between DSA and non-DSA
@@ -142,24 +160,31 @@ export default function InterviewCoachPage() {
     };
 
     const getInterviewMode = () => {
+        if (needsResume) return "document";
         if (categoryType === "technical") return selectedDomain;
         if (categoryType === "job_role") return "technical";
         return selectedBehavTopic;
     };
 
-    const getEffectiveRole = () => categoryType === "job_role" ? selectedJobRole : "Software Engineer";
+    const getEffectiveRole = () => needsResume ? getSelectionLabel()
+        : categoryType === "job_role" ? selectedJobRole : "Software Engineer";
 
     const getSelectionLabel = () => {
+        if (needsResume) return needsJd ? "Resume + job description" : "Resume";
         if (categoryType === "technical") return techDomains.find(d => d.id === selectedDomain)?.label ?? selectedDomain;
         if (categoryType === "job_role") return selectedJobRole;
         return behaviouralTopics.find(t => t.id === selectedBehavTopic)?.label ?? selectedBehavTopic;
     };
 
     const handleStart = async () => {
-        if (isStarting) return;
+        if (isStarting || !canStart) return;
+        const documents: InterviewDocumentInput | undefined = needsResume && resumeFile ? {
+            resume: resumeFile,
+            ...(needsJd ? { jobDescription: jdFile ? undefined : jobDescription.trim(), jobDescriptionFile: jdFile ?? undefined } : {}),
+        } : undefined;
         setIsStarting(true);
         try {
-            if (categoryType === "technical" && selectedDomain === "dsa") {
+            if (isDsa) {
                 const response = await interviewApi.dsaStart({
                     role: getEffectiveRole(),
                     level: config.level,
@@ -192,6 +217,11 @@ export default function InterviewCoachPage() {
                 return;
             }
 
+            const prepared = documents ? await interviewApi.start({
+                role: getEffectiveRole(), level: config.level, difficulty: config.difficulty,
+                interviewType: getInterviewMode(), questionCount: config.questionCount,
+                timerEnabled: false, mode: sessionMode,
+            }, documents) : null;
             router.push(
                 `/user/interview/session` +
                 `?mode=${getInterviewMode()}` +
@@ -200,7 +230,8 @@ export default function InterviewCoachPage() {
                 `&level=${config.level}` +
                 `&difficulty=${config.difficulty}` +
                 `&questionCount=${config.questionCount}` +
-                `&categoryType=${categoryType}`
+                `&categoryType=${needsResume ? "document" : categoryType}` +
+                (prepared ? `&session_id=${encodeURIComponent(prepared.sessionId)}` : "")
             );
             setShowModal(false);
         } catch (err: unknown) {
@@ -235,6 +266,50 @@ export default function InterviewCoachPage() {
                     </div>
                 </div>
 
+                <fieldset className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6" disabled={isStarting}>
+                    <legend className="flex items-center gap-2 px-2 text-sm font-semibold"><FileText className="size-4 text-primary" /> Base questions on</legend>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                        {([
+                            ["standard", "Standard setup", "Use the interview category and level."],
+                            ["resume", "Resume", "Ask about your skills, projects, and experience."],
+                            ["resume_jd", "Resume + job description", "Focus on how your experience matches the role."],
+                        ] as const).map(([value, title, description]) => (
+                            <label key={value} className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${documentSource === value ? 'border-primary/50 bg-accent' : 'bg-background hover:border-primary/40'}`}>
+                                <input type="radio" name="interview-document-source" className="mt-1 accent-primary"
+                                    checked={documentSource === value} onChange={() => { setDocumentSource(value); setDocumentError(""); }} />
+                                <span><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs text-muted-foreground">{description}</span></span>
+                            </label>
+                        ))}
+                    </div>
+                    {needsResume && <label className="block space-y-2 text-sm font-medium">
+                        <span>Upload your resume</span>
+                        <input type="file" accept=".pdf,.docx" className="block w-full rounded-lg border bg-background p-2 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-accent file:px-2 file:py-1 file:text-accent-foreground"
+                            onChange={event => { setDocument(event.target.files?.[0], setResumeFile); event.target.value = ""; }} />
+                        <span className="block break-words text-xs text-muted-foreground">{resumeFile?.name ?? 'PDF or DOCX, up to 10 MB'}</span>
+                    </label>}
+                    {needsJd && <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="space-y-2 text-sm font-medium">
+                            <span>Paste the job description</span>
+                            <textarea rows={4} maxLength={6000} value={jobDescription} disabled={Boolean(jdFile)}
+                                placeholder="Paste the responsibilities and qualifications…"
+                                onChange={event => setJobDescription(event.target.value)}
+                                className="block w-full rounded-lg border bg-background p-2 text-sm" />
+                        </label>
+                        <div className="space-y-2">
+                            <label className="block space-y-2 text-sm font-medium">
+                                <span>Or upload the job description</span>
+                                <input type="file" accept=".pdf,.docx" className="block w-full rounded-lg border bg-background p-2 text-sm file:mr-2 file:rounded-md file:border-0 file:bg-accent file:px-2 file:py-1 file:text-accent-foreground"
+                                    onChange={event => { setDocument(event.target.files?.[0], setJdFile); event.target.value = ""; }} />
+                                <span className="block break-words text-xs text-muted-foreground">{jdFile?.name ?? 'PDF or DOCX, up to 10 MB'}</span>
+                            </label>
+                            {jdFile && <Button variant="ghost" size="sm" onClick={() => setJdFile(null)}>Remove file</Button>}
+                        </div>
+                    </div>}
+                    {documentError && <p role="alert" className="text-sm text-destructive">{documentError}</p>}
+                    {needsResume && <p className="text-xs text-muted-foreground">Your documents determine the interview topics. Uploaded files aren’t added to Resume History.</p>}
+                </fieldset>
+
+                {!needsResume && <>
                 {/* Category Tabs */}
                 <div className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
                     <h2 className="text-sm font-semibold text-foreground">Interview Category</h2>
@@ -343,6 +418,8 @@ export default function InterviewCoachPage() {
                     )}
                 </AnimatePresence>
 
+                </>}
+
                 {/* Session Mode */}
                 <div className="space-y-3">
                     <h2 className="text-sm font-semibold text-foreground">Session Mode</h2>
@@ -385,7 +462,7 @@ export default function InterviewCoachPage() {
                             {sessionMode === "learning" ? "Practice Mode — hints and guidance enabled." : "Real Mode — strict simulation. No hints. Just like the real thing."}
                             {" "}Focus: <span className="font-medium text-foreground">{getSelectionLabel()}</span>
                         </p>
-                        <Button size="lg" onClick={() => setShowModal(true)} className="gap-2">
+                        <Button size="lg" onClick={() => setShowModal(true)} disabled={!canStart} className="gap-2">
                             <Play className="h-4 w-4" /> Configure & Start <ChevronRight className="h-4 w-4" />
                         </Button>
                     </div>
@@ -398,7 +475,7 @@ export default function InterviewCoachPage() {
                     <motion.div
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                         className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-                        onClick={() => setShowModal(false)}
+                        onClick={() => { if (!isStarting) setShowModal(false); }}
                     >
                         <motion.div
                             initial={{ scale: 0.92, opacity: 0, y: 20 }}
@@ -418,7 +495,7 @@ export default function InterviewCoachPage() {
                                         <p className="text-xs text-muted-foreground">{getSelectionLabel()} · {sessionMode === "learning" ? "Practice Mode" : "Real Mode"}</p>
                                     </div>
                                 </div>
-                                <Button variant="ghost" size="sm" onClick={() => setShowModal(false)}><X className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="sm" disabled={isStarting} onClick={() => setShowModal(false)} aria-label="Close configuration"><X className="h-4 w-4" /></Button>
                             </div>
 
                             <div className="p-6 space-y-7">
@@ -494,8 +571,8 @@ export default function InterviewCoachPage() {
                                 <div className="bg-muted/40 rounded-xl p-4 border border-border space-y-2">
                                     <p className="text-sm font-semibold text-foreground mb-3">Interview Summary</p>
                                     {[
-                                        ["Category", categoryTabs.find(t => t.id === categoryType)?.label ?? categoryType],
-                                        ["Focus", getSelectionLabel()],
+                                        ["Source", needsResume ? getSelectionLabel() : categoryTabs.find(t => t.id === categoryType)?.label ?? categoryType],
+                                        ...(!needsResume ? [["Focus", getSelectionLabel()]] : []),
                                         ["Mode", sessionMode === "learning" ? "Practice (hints on)" : "Real (strict)"],
                                         ["Level", levels.find(l => l.value === config.level)?.label ?? config.level],
                                         ["Difficulty", difficulties.find(d => d.value === config.difficulty)?.label ?? config.difficulty],
@@ -511,7 +588,7 @@ export default function InterviewCoachPage() {
 
                             <div className="sticky bottom-0 bg-card border-t border-border px-6 py-4 flex gap-3">
                                 <Button variant="outline" className="flex-1" onClick={() => setShowModal(false)} disabled={isStarting}>Cancel</Button>
-                                <Button className="flex-1 gap-2" onClick={handleStart} disabled={isStarting}>
+                                <Button className="flex-1 gap-2" onClick={handleStart} disabled={isStarting || !canStart}>
                                     {isStarting ? (
                                         <>
                                             <Loader2 className="h-4 w-4 animate-spin" /> Starting Interview...

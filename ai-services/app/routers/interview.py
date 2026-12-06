@@ -23,6 +23,8 @@ def start_interview(
         count=request.question_count,
         mode=request.mode or "interview",
         candidate_context=request.candidate_context,
+        resume_text=request.resume_text,
+        job_description=request.job_description,
     )
 
     return schemas.InterviewStartResponse(
@@ -95,6 +97,8 @@ def dsa_start(
         count=request.question_count,
         difficulty=request.difficulty,
         topic=topic,
+        resume_text=request.resume_text,
+        job_description=request.job_description,
     )
     return schemas.DSAStartResponse(questions=questions)
 

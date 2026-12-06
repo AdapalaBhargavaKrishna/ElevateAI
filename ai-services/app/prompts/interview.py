@@ -100,6 +100,7 @@ LEVEL_CONTEXT = {
 }
 
 TYPE_CONTEXT = {
+    "document": "Choose the interview topics directly from the uploaded resume and any job description, covering relevant experience, projects, and role requirements. Do not assume a preset role or technical specialization",
     "technical": "technical skills, coding concepts, system internals, tools and frameworks",
     "hr": "motivation, career goals, work style, team fit, salary expectations",
     "behavioral": "past experiences using STAR method (Situation, Task, Action, Result)",

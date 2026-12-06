@@ -114,6 +114,8 @@ export interface StartInterviewRequest {
     time_per_question: number | null;
     mode: string;
     candidate_context?: string;
+    resume_text?: string;
+    job_description?: string;
 }
 
 export interface QuestionOut {
@@ -194,6 +196,8 @@ export interface DSAStartRequest {
     level: string;
     difficulty: string;
     question_count: number;
+    resume_text?: string;
+    job_description?: string;
 }
 
 export interface DSAStartResponse {
@@ -331,6 +335,24 @@ export interface ResumeAIResult {
         breakdown?:       Record<string, any>;
         recommendations?: any[];
     };
+}
+
+export async function aiExtractInterviewDocument(userId: string, file: Express.Multer.File): Promise<string> {
+    const body = new FormData();
+    body.append("file", new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);
+    const response = await fetch(`${AI_SERVICE_URL}/resume/extract-text`, {
+        method: "POST",
+        headers: { "X-User-Id": userId, "X-Internal-Key": INTERNAL_KEY },
+        body,
+        signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new AIServiceHttpError(response.status, typeof result?.detail === "string" && response.status < 500
+            ? result.detail : "Could not extract the uploaded document.");
+    }
+    const { text } = await response.json() as { text: string };
+    return text;
 }
 
 export async function aiAnalyzeResumeFile(

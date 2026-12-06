@@ -155,6 +155,7 @@ function ScoreBars({ evaluation }: { evaluation: Evaluation }) {
 function InterviewSessionPageContent() {
     const router       = useRouter();
     const searchParams = useSearchParams();
+    const preparedSessionId = searchParams.get('session_id');
     const mode         = searchParams.get('mode')          || 'technical';
     const sessionMode  = searchParams.get('sessionMode')   || 'interview';
     const role         = searchParams.get('role')          || 'Backend Developer';
@@ -414,6 +415,19 @@ function InterviewSessionPageContent() {
         setIsLoading(true);
         setError(null);
         try {
+            if (preparedSessionId) {
+                const { session } = await interviewApi.getSessionDetail(preparedSessionId);
+                const nextIndex = session.questions.findIndex(question => !question.userAnswer);
+                if (session.status !== 'in_progress' || nextIndex < 0 || session.interviewType === 'dsa') {
+                    setError('This session is no longer open. Start a new interview or review it in History.');
+                    return;
+                }
+                const { questionText, category, hintLevel1, hintLevel2, questionIndex } = session.questions[nextIndex];
+                setSessionId(session.id);
+                setCurrentQuestion({ questionText, category: category ?? '', hintLevel1: hintLevel1 ?? '', hintLevel2: hintLevel2 ?? '' });
+                setCurrentQuestionIndex(questionIndex);
+                return;
+            }
             const response = await interviewApi.start({
                 role,
                 level: level.toLowerCase(),

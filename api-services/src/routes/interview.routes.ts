@@ -1,5 +1,5 @@
 // routes/interview.routes.ts
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import {
     startInterview,
     submitAnswer,
@@ -13,16 +13,43 @@ import {
     terminateSession,
 } from "../controllers/interview.controllers";
 import { requireAuth } from "../middleware/auth.middleware";
+import { upload } from "../controllers/resume.controllers";
 
 const router = Router();
 
 // All interview routes require authentication
 router.use(requireAuth);
 
+const receiveFiles = upload.fields([
+    { name: "resume", maxCount: 1 },
+    { name: "jobDescriptionFile", maxCount: 1 },
+]);
+
+const interviewUpload: RequestHandler = (req, res, next) => {
+    if (!req.is("multipart/form-data")) return next();
+    receiveFiles(req, res, error => {
+        if (error) {
+            res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
+                message: error.code === "LIMIT_FILE_SIZE" ? "Each file must be 10 MB or smaller." : "Upload one PDF or DOCX per field.",
+            });
+            return;
+        }
+        try {
+            const options: unknown = JSON.parse(req.body.options);
+            if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error();
+            req.body = options;
+        } catch {
+            res.status(400).json({ message: "Invalid interview setup." });
+            return;
+        }
+        next();
+    });
+};
+
 // Start a new interview session
 // POST /interview/start
 // Body: { role, level, interviewType, difficulty, questionCount, timerEnabled?, timePerQuestion?, mode? }
-router.post("/start", startInterview);
+router.post("/start", interviewUpload, startInterview);
 
 // Submit an answer for the current question
 // POST /interview/answer
@@ -46,7 +73,7 @@ router.get("/session/:sessionId", getSessionDetail);
 // Run Python code in playground
 // POST /interview/run-python
 router.post("/run-python", runPythonCode);
-router.post("/dsa-start", startDsaInterview);
+router.post("/dsa-start", interviewUpload, startDsaInterview);
 router.post("/dsa-evaluate", evaluateDsaInterview);
 router.post("/dsa-summary", getDsaSessionSummary);
 

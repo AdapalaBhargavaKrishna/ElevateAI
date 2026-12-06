@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Header, HTTPException, UploadFile, File, Form
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from typing import Optional
 from app.config import settings
@@ -16,6 +17,25 @@ class ResumeTextRequest(BaseModel):
 def _check_auth(key: str):
     if key != settings.INTERNAL_API_KEY:
         raise HTTPException(status_code=403, detail="Forbidden")
+
+
+@router.post("/extract-text")
+async def extract_document_text(
+    file: UploadFile = File(...),
+    x_internal_key: str = Header(..., alias="X-Internal-Key"),
+):
+    _check_auth(x_internal_key)
+    max_bytes = 10 * 1024 * 1024
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(status_code=413, detail="Files must be 10 MB or smaller.")
+    try:
+        text = await run_in_threadpool(resume_graph.extract_text, content, file.filename or "")
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(status_code=422, detail="Could not read the document. Upload a readable PDF or DOCX.") from error
+    return {"text": text[:8000]}
 
 
 @router.post("/analyze-file")
