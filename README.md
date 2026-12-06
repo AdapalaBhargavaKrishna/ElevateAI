@@ -58,7 +58,7 @@ ElevateScore divides the weighted sum by the sum of the weights for available si
 
 ### How job search uses its quota
 
-Adzuna country feeds are cached for 24 hours per AI-service process. Remotive's remote feed is cached for 30 minutes. All regions combines remote listings with available cached country listings. Selecting a country can fetch that country's feed when the cache is cold. Result cards credit and link to the original source.
+Job listings are available in the signed-in workspace. Adzuna country feeds are cached for 24 hours per AI-service process. Remotive's remote feed is cached for 30 minutes. All regions combines remote listings with available cached country listings. Selecting a country can fetch that country's feed when the cache is cold. Result cards credit and link to the original source.
 
 The live recommender computes TF-IDF from the postings that pass the filters. The conference paper's public resume and job-posting datasets describe an offline evaluation protocol. Live ranking runs without those datasets.
 
