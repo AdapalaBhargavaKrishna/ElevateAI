@@ -1,7 +1,8 @@
 // routes/chat.routes.ts
 import { Router } from "express";
-import { getChatHistory, listChatSessions, saveChatMessage, streamChat } from "../controllers/chat.controllers";
+import { deleteChatSessions, getChatHistory, listChatSessions, saveChatMessage, streamChat } from "../controllers/chat.controllers";
 import { requireAuth } from "../middleware/auth.middleware";
+import memoryRoutes from "./memory.routes";
 
 const router = Router();
 
@@ -11,6 +12,8 @@ router.use(requireAuth);
 // GET /chat/history?session_id=XXX
 router.get("/history", getChatHistory);
 router.get("/sessions", listChatSessions);
+router.delete("/sessions", deleteChatSessions);
+router.use("/memory", memoryRoutes);
 
 // POST /chat/save
 router.post("/save", saveChatMessage);

@@ -25,6 +25,7 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     userContext: UserContext
     context: list[str] = Field(default_factory=list, max_length=10)
+    savedMemory: list[str] = Field(default_factory=list, max_length=3)
 
 
 @router.post("/stream")
@@ -49,6 +50,7 @@ Be specific, actionable, encouraging, and concise."""
             messages=messages,
             system=system,
             context=request.context,
+            saved_memory=request.savedMemory,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

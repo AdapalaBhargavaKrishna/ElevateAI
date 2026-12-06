@@ -2,13 +2,14 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ArrowUpRight, BookOpen, Bot, BriefcaseBusiness, Copy, FileText, History, MessageSquare, Mic, Plus, Sparkles } from "lucide-react";
+import { ArrowUp, ArrowUpRight, BookOpen, Bot, Brain, BriefcaseBusiness, Copy, FileText, History, MessageSquare, Mic, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import toast from 'react-hot-toast';
 import { api } from '@/app/lib/axios';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { SavedMemorySheet } from './saved-memory';
 
 const suggestions = [
     { title: 'Prepare for an interview', prompt: 'How should I prepare for a system design interview?', icon: Mic },
@@ -44,6 +45,11 @@ export default function AssistantPage() {
     const [sessions, setSessions] = useState<ChatSession[] | null>(null);
     const [historyError, setHistoryError] = useState('');
     const [historyAttempt, setHistoryAttempt] = useState(0);
+    const [memoryRequest, setMemoryRequest] = useState<{ draft?: string; fromComposer?: boolean } | null>(null);
+    const [managingHistory, setManagingHistory] = useState(false);
+    const [selectedChats, setSelectedChats] = useState<string[]>([]);
+    const [pendingDelete, setPendingDelete] = useState<'all' | 'selected' | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
     const conversationEnd = useRef<HTMLDivElement>(null);
     const followConversation = useRef(true);
     const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -125,8 +131,33 @@ export default function AssistantPage() {
         composerRef.current?.focus({ preventScroll: true });
     }
 
+    async function deleteChats() {
+        if (!pendingDelete || isDeleting || isStreaming || isOpeningChat) return;
+        const all = pendingDelete === 'all';
+        const ids = selectedChats;
+        setIsDeleting(true);
+        try {
+            await api.delete('/chat/sessions', { data: all ? { all: true } : { sessionIds: ids } });
+            setSessions(current => current?.filter(session => !all && !ids.includes(session.id)) ?? []);
+            if (all || (sessionId && ids.includes(sessionId))) newChat();
+            setSelectedChats([]);
+            setPendingDelete(null);
+            setManagingHistory(false);
+            toast.success(all ? 'All chats deleted.' : 'Selected chats deleted.');
+        } catch {
+            toast.error('Could not delete chats. Try again.');
+        } finally {
+            setIsDeleting(false);
+        }
+    }
+
     const sendMessage = async (text: string) => {
-        if (!text.trim() || isStreaming || isOpeningChat) return;
+        if (!text.trim() || isStreaming || isOpeningChat || isDeleting) return;
+        const memoryDraft = text.trim().match(/^(?:please\s+)?remember that\s+([\s\S]+)$/i)?.[1];
+        if (memoryDraft) {
+            setMemoryRequest({ draft: memoryDraft, fromComposer: true });
+            return;
+        }
         const userMsg: ChatMessage = { role: 'user', content: text.trim() };
         const activeId = sessionId ?? crypto.randomUUID();
         setIsStreaming(true);
@@ -201,9 +232,16 @@ export default function AssistantPage() {
 
     return (
         <div className="mx-auto flex min-h-[calc(100dvh-6rem)] w-full max-w-4xl flex-col px-3 sm:min-h-[calc(100dvh-7rem)] sm:px-5 lg:min-h-[calc(100dvh-8rem)]">
-            <header className="flex items-center justify-end gap-2 py-2">
+            <header className="flex flex-wrap items-center justify-end gap-2 py-2">
+                <Button variant="outline" size="sm" onClick={() => setMemoryRequest({})}><Brain /> Memory</Button>
+                <SavedMemorySheet request={memoryRequest} onClose={() => setMemoryRequest(null)}
+                    onSave={() => { if (memoryRequest?.fromComposer) setInput(''); }} />
                 <Sheet open={historyOpen} onOpenChange={open => {
+                    if (isDeleting) return;
                     if (open) { setHistoryError(''); setSessions(null); }
+                    setManagingHistory(false);
+                    setSelectedChats([]);
+                    setPendingDelete(null);
                     setHistoryOpen(open);
                 }}>
                     <SheetTrigger asChild>
@@ -214,14 +252,43 @@ export default function AssistantPage() {
                             <SheetTitle>Chat history</SheetTitle>
                             <SheetDescription>Open a saved conversation to continue it.</SheetDescription>
                         </SheetHeader>
+                        {Boolean(sessions?.length) && <div className="flex flex-wrap justify-between gap-2 border-b px-4 py-2">
+                            <Button size="sm" variant="ghost" disabled={isDeleting || isStreaming || isOpeningChat} onClick={() => {
+                                setManagingHistory(value => !value);
+                                setSelectedChats([]);
+                                setPendingDelete(null);
+                            }}>{managingHistory ? 'Done' : 'Select chats'}</Button>
+                            {managingHistory && <Button size="sm" variant="outline" disabled={isDeleting || !selectedChats.length}
+                                onClick={() => setPendingDelete('selected')}><Trash2 /> Delete selected ({selectedChats.length})</Button>}
+                            {!managingHistory && <Button size="sm" variant="ghost" className="text-destructive" disabled={isDeleting || isStreaming || isOpeningChat}
+                                onClick={() => setPendingDelete('all')}><Trash2 /> Delete all</Button>}
+                        </div>}
+                        {pendingDelete && <div className="space-y-2 border-b bg-background p-4">
+                            <p className="text-sm font-semibold">{pendingDelete === 'all' ? 'Delete all chat history?' : `Delete ${selectedChats.length} selected chat${selectedChats.length === 1 ? '' : 's'}?`}</p>
+                            <p className="text-xs text-muted-foreground">This permanently deletes the conversations. Saved Memory stays intact.</p>
+                            <div className="flex justify-end gap-2">
+                                <Button variant="ghost" size="sm" disabled={isDeleting} onClick={() => setPendingDelete(null)}>Cancel</Button>
+                                <Button variant="destructive" size="sm" disabled={isDeleting || isStreaming || isOpeningChat}
+                                    onClick={() => void deleteChats()}>{isDeleting ? 'Deleting…' : 'Confirm deletion'}</Button>
+                            </div>
+                        </div>}
                         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4" aria-busy={!sessions && !historyError}>
                             {historyError ? <div className="space-y-2">
                                 <p role="alert" className="text-sm text-muted-foreground">{historyError}</p>
                                 <Button variant="outline" size="sm" onClick={() => { setHistoryError(''); setHistoryAttempt(attempt => attempt + 1); }}>Retry</Button>
                             </div> : !sessions ? <p role="status" className="text-sm text-muted-foreground">Loading chats…</p>
                                 : sessions.length === 0 ? <p className="text-sm text-muted-foreground">No saved chats yet.</p>
-                                : sessions.map(session => (
-                                    <button key={session.id} type="button" disabled={isStreaming || isOpeningChat}
+                                : sessions.map(session => managingHistory ? (
+                                    <label key={session.id} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-background p-3 text-sm">
+                                        <input type="checkbox" checked={selectedChats.includes(session.id)} disabled={isDeleting || pendingDelete !== null}
+                                            onChange={event => {
+                                                const checked = event.target.checked;
+                                                setSelectedChats(ids => checked ? [...ids, session.id] : ids.filter(id => id !== session.id));
+                                            }} />
+                                        <span className="min-w-0 truncate">{session.title}</span>
+                                    </label>
+                                ) : (
+                                    <button key={session.id} type="button" disabled={isStreaming || isOpeningChat || isDeleting || pendingDelete !== null}
                                         aria-current={session.id === sessionId ? 'true' : undefined}
                                         onClick={() => void openChat(session.id)}
                                         className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:border-primary/45 disabled:opacity-60 ${session.id === sessionId ? 'bg-accent' : 'bg-background'}`}>
@@ -235,7 +302,7 @@ export default function AssistantPage() {
                         </div>
                     </SheetContent>
                 </Sheet>
-                <Button variant="ghost" size="sm" disabled={isStreaming || isOpeningChat} onClick={newChat}>
+                <Button variant="ghost" size="sm" disabled={isStreaming || isOpeningChat || isDeleting} onClick={newChat}>
                     <Plus /> New chat
                 </Button>
             </header>
@@ -302,7 +369,7 @@ export default function AssistantPage() {
                             }
                         }}
                         className="min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-2.5 text-sm outline-none placeholder:text-muted-foreground" />
-                    <Button type="submit" size="icon" disabled={!input.trim() || isStreaming || isOpeningChat} aria-label="Send message"><ArrowUp /></Button>
+                    <Button type="submit" size="icon" disabled={!input.trim() || isStreaming || isOpeningChat || isDeleting} aria-label="Send message"><ArrowUp /></Button>
                 </div>
             </form>
         </div>

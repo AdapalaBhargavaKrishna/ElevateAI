@@ -2,6 +2,20 @@ import { Request, Response } from "express";
 import { Readable } from "node:stream";
 import { prisma } from "../utils/prisma";
 import { aiStreamChat } from "../services/fastapi.service";
+import { retrieveSavedMemory } from "../utils/retrieveSavedMemory";
+
+async function loadSavedMemories(userId: string): Promise<{ content: string }[]> {
+    try {
+        return await prisma.savedMemory.findMany({
+            where: { userId },
+            orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+            select: { content: true },
+        });
+    } catch (error) {
+        console.warn("[Chat] Saved Memory unavailable; continuing without it", error instanceof Error ? error.name : "");
+        return [];
+    }
+}
 
 export async function streamChat(req: Request, res: Response) {
     const userId = (req as Request & { userId: string }).userId;
@@ -15,7 +29,7 @@ export async function streamChat(req: Request, res: Response) {
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     try {
-        const [user, resume, interviews, roadmap] = await Promise.all([
+        const [user, resume, interviews, roadmap, memories] = await Promise.all([
             prisma.user.findUnique({
                 where: { id: userId },
                 select: { fullName: true, userInfo: { select: { careerGoal: true, skills: { select: { name: true } } } } },
@@ -26,18 +40,22 @@ export async function streamChat(req: Request, res: Response) {
                 take: 4, select: { role: true, totalScore: true, summaryStrengths: true, summaryWeaknesses: true } }),
             prisma.roadmap.findFirst({ where: { userId }, orderBy: { createdAt: "desc" },
                 select: { targetRole: true, phaseProgress: true } }),
+            loadSavedMemories(userId),
         ]);
         const context = [
             ...(resume ? ["Latest resume: " + JSON.stringify(resume)] : []),
             ...interviews.map(interview => "Interview: " + JSON.stringify(interview)),
             ...(roadmap ? ["Learning roadmap: " + JSON.stringify(roadmap)] : []),
         ].map(entry => entry.slice(0, 1600));
-        const upstream = await aiStreamChat(userId, { messages, context, userContext: {
+        const query = [...messages].reverse().find(message => message.role === "user")?.content ?? "";
+        const savedMemory = retrieveSavedMemory(query, memories);
+        const upstream = await aiStreamChat(userId, { messages, context, savedMemory, userContext: {
             fullName: user?.fullName ?? "candidate",
             careerGoal: user?.userInfo?.careerGoal ?? "",
             skills: user?.userInfo?.skills.map(skill => skill.name) ?? [],
         } }, controller.signal);
         if (!upstream.ok || !upstream.body) {
+            console.warn("[Chat] AI service returned an unsuccessful response", upstream.status);
             res.status(502).json({ message: "The assistant is temporarily unavailable." });
             return;
         }
@@ -45,9 +63,27 @@ export async function streamChat(req: Request, res: Response) {
         const stream = Readable.from(upstream.body as unknown as AsyncIterable<Uint8Array>);
         stream.on("error", () => res.end());
         stream.pipe(res);
-    } catch {
-        if (!controller.signal.aborted) res.status(502).json({ message: "The assistant is temporarily unavailable." });
+    } catch (error) {
+        if (!controller.signal.aborted) {
+            console.error("[Chat] Could not start assistant stream", error instanceof Error ? error.name : "");
+            res.status(502).json({ message: "The assistant is temporarily unavailable." });
+        }
     }
+}
+
+export async function deleteChatSessions(req: Request, res: Response) {
+    const userId = (req as Request & { userId: string }).userId;
+    const { all, sessionIds } = req.body ?? {};
+    const validSelection = Array.isArray(sessionIds) && sessionIds.length > 0 && sessionIds.length <= 1000 &&
+        sessionIds.every(id => typeof id === "string" && id.length > 0 && id.length <= 128);
+    if (!(all === true && sessionIds === undefined) && !(all === undefined && validSelection)) {
+        res.status(400).json({ message: "Choose chat sessions to delete or select Delete all." });
+        return;
+    }
+    const { count } = await prisma.chatMessage.deleteMany({
+        where: all === true ? { userId } : { userId, sessionId: { in: sessionIds } },
+    });
+    res.json({ deletedMessages: count });
 }
 
 export async function listChatSessions(req: Request, res: Response) {
