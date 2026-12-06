@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Cell, Line, LineChart, Pie, PieChart,
+  Bar, Cell, ComposedChart, Legend, Line, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { Award, FileText, Mic, Target, TrendingUp } from 'lucide-react';
@@ -34,10 +34,10 @@ const AnalyticsSkeleton = () => (
 const PIE_COLORS = ['#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981'];
 
 const TOOLTIP_STYLE = {
-  background: 'hsl(var(--card))',
-  border: '1px solid hsl(var(--border))',
+  background: 'var(--color-card)',
+  border: '1px solid var(--color-border)',
   borderRadius: '12px',
-  color: 'hsl(var(--foreground))',
+  color: 'var(--color-foreground)',
   boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
 };
 
@@ -67,7 +67,7 @@ export default function AnalyticsPage() {
     return [
       { id: 'avg', label: 'Avg Interview Score', value: `${report.avgInterviewScore}%`, icon: TrendingUp },
       { id: 'count', label: 'Completed Interviews', value: String(report.totalInterviews), icon: Mic },
-      { id: 'resume', label: 'Latest ATS Score', value: `${report.latestResumeAts}%`, icon: FileText },
+      { id: 'resume', label: 'Latest ATS Score', value: report.latestResumeAts === null ? '—' : `${report.latestResumeAts}%`, icon: FileText },
       { id: 'roadmap', label: 'Roadmap Completion', value: `${report.roadmapProgress}%`, icon: Target },
     ];
   })();
@@ -89,11 +89,11 @@ export default function AnalyticsPage() {
 
   return (
     <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6'>
-      <div>
-        <h1 className='text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70'>
+      <div className='workspace-banner p-6 sm:p-8'>
+        <h1 className='text-3xl font-semibold sm:text-4xl'>
           Performance Analytics
         </h1>
-        <p className='text-muted-foreground mt-2 text-sm font-medium'>Live report for {report.fullName} based on interview, resume, and roadmap data.</p>
+        <p className='mt-2 text-sm text-indigo-100/85'>Review your interview scores, resume history, and roadmap progress.</p>
       </div>
 
       {/* Row 1: 4 stat cards */}
@@ -129,7 +129,7 @@ export default function AnalyticsPage() {
                 <FileText className='h-4 w-4 text-primary' /> Resume Score History
               </CardTitle>
               <p className='text-xs text-muted-foreground -mt-1'>
-                Overall quality and ATS compatibility across your resume uploads
+                ATS bars appear only for uploads with an ATS score.
               </p>
             </CardHeader>
             <CardContent>
@@ -144,47 +144,49 @@ export default function AnalyticsPage() {
                       <p className='text-4xl font-bold text-[#3b82f6]'>{report.resumeHistory[0].overall}</p>
                       <p className='text-xs text-muted-foreground mt-1'>Overall</p>
                     </div>
-                    <div className='text-center'>
+                    {report.resumeHistory[0].ats !== null && <div className='text-center'>
                       <p className='text-4xl font-bold text-[hsl(172,66%,40%)]'>{report.resumeHistory[0].ats}</p>
                       <p className='text-xs text-muted-foreground mt-1'>ATS Score</p>
-                    </div>
+                    </div>}
                   </div>
                   <p className='text-xs text-muted-foreground'>Upload more resumes to see progression</p>
                 </div>
               ) : (
                 <div className='h-72'>
                   <ResponsiveContainer width='100%' height='100%'>
-                    <LineChart data={report.resumeHistory}>
+                    <ComposedChart data={report.resumeHistory}>
                       <XAxis
                         dataKey='label'
-                        tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                        tick={{ fill: 'var(--color-muted-foreground)', fontSize: 11 }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
                         domain={[0, 100]}
-                        tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                        tick={{ fill: 'var(--color-muted-foreground)', fontSize: 11 }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ fontWeight: 500 }} />
+                      <Legend />
+                      {report.resumeHistory.some(point => point.ats !== null) && <Bar
+                        dataKey='ats'
+                        name='ATS Score'
+                        fill='hsl(172, 66%, 40%)'
+                        opacity={0.75}
+                        maxBarSize={24}
+                        radius={[4, 4, 0, 0]}
+                        minPointSize={value => value === 0 ? 3 : 0}
+                      />}
                       <Line
-                        type='monotone'
+                        type='linear'
                         dataKey='overall'
                         stroke='#3b82f6'
                         strokeWidth={2.5}
                         name='Overall Score'
                         dot={{ r: 4, fill: '#3b82f6' }}
                       />
-                      <Line
-                        type='monotone'
-                        dataKey='ats'
-                        stroke='hsl(172, 66%, 40%)'
-                        strokeWidth={2.5}
-                        name='ATS Score'
-                        dot={{ r: 4, fill: 'hsl(172, 66%, 40%)' }}
-                      />
-                    </LineChart>
+                    </ComposedChart>
                   </ResponsiveContainer>
                 </div>
               )}
@@ -211,13 +213,13 @@ export default function AnalyticsPage() {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        background: 'hsl(var(--card))',
-                        border: '1px solid hsl(var(--border))',
+                        background: 'var(--color-card)',
+                        border: '1px solid var(--color-border)',
                         borderRadius: '12px',
-                        color: 'hsl(var(--foreground))',
+                        color: 'var(--color-foreground)',
                         boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
                       }}
-                      itemStyle={{ color: 'hsl(var(--foreground))', fontWeight: 500 }}
+                      itemStyle={{ color: 'var(--color-foreground)', fontWeight: 500 }}
                     />
                   </PieChart>
                 </ResponsiveContainer>

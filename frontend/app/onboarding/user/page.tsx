@@ -80,7 +80,7 @@ export default function OnboardingUserPage() {
   const isBusy = loadingAction !== null;
 
   return (
-    <div className='relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.10),transparent_35%),radial-gradient(circle_at_80%_0%,rgba(59,130,246,0.10),transparent_30%),linear-gradient(to_bottom,#ffffff,#f8fafc)] dark:bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.16),transparent_38%),radial-gradient(circle_at_80%_0%,rgba(59,130,246,0.16),transparent_34%),linear-gradient(to_bottom,#0b1220,#0a0f1a)] px-4 py-10'>
+    <div className='elevate-workspace min-h-screen bg-background px-4 py-10 text-foreground'>
       <div className='max-w-6xl mx-auto space-y-7'>
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className='text-center space-y-3'>
           <Image

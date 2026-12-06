@@ -27,7 +27,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useSidebar } from '@/context/SidebarContext';
 
 type Language = 'javascript' | 'python';
 type LineType = 'info' | 'error' | 'success' | 'warn';
@@ -223,7 +222,6 @@ function mapApiQuestions(apiQuestions: ApiDsaQuestion[]): PlaygroundQuestion[] {
 function CodePlaygroundInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setCollapsed } = useSidebar();
 
   const [accessConfig, setAccessConfig] = useState<DsaAccess | null>(null);
   const [questions, setQuestions] = useState<PlaygroundQuestion[]>([]);
@@ -307,15 +305,13 @@ function CodePlaygroundInner() {
   useEffect(() => {
     if (!isUnlocked) return;
     setShowEnterFullscreen(true);
-    setCollapsed(true);
     const timer = setInterval(() => {
       setDurationSeconds((prev) => prev + 1);
     }, 1000);
     return () => {
       clearInterval(timer);
-      setCollapsed(false);
     };
-  }, [isUnlocked, setCollapsed]);
+  }, [isUnlocked]);
 
   const evaluateQuestionWithAI = useCallback(
     async (question: PlaygroundQuestion, result: EvalResult, sourceCode: string): Promise<DSAEvaluateResponse | null> => {
@@ -355,7 +351,6 @@ function CodePlaygroundInner() {
       if (document.fullscreenElement) {
         await document.exitFullscreen().catch(() => {});
       }
-      setCollapsed(false);
 
       const questionSummaries: PlaygroundSummaryQuestion[] = [];
       const latestEvaluations = { ...evaluationsByQuestion };
@@ -461,7 +456,6 @@ function CodePlaygroundInner() {
       questions,
       resultsByQuestion,
       router,
-      setCollapsed,
       submittedByQuestion,
     ]
   );

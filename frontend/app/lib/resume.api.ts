@@ -54,6 +54,8 @@ export interface ResumeHistoryItem {
     atsScore:     number | null;
     atsGrade:     string | null;
     scoreFeedback: string | null;
+    skills: string[];
+    scoreBreakdown: Record<string, { score?: number }>;
     createdAt:    string;
 }
 
@@ -61,6 +63,22 @@ export interface ResumeAnalysisContext {
     targetRole?: string;
     jobDescription?: string;
 }
+
+type ParsedResume = ResumeAnalysis['parsed_resume'];
+type SavedResume = Omit<ParsedResume, 'name' | 'email' | 'phone' | 'location' | 'summary' | 'coding_profiles'> & {
+    id: string;
+    fileName: string | null;
+    createdAt: string;
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    location: string | null;
+    summary: string | null;
+    codingProfiles: ParsedResume['coding_profiles'];
+    skillsAnalysis: ResumeAnalysis['skills_analysis'];
+    score: ResumeAnalysis['score'];
+    ats: ResumeAnalysis['ats'];
+};
 
 export const resumeApi = {
     // Upload a PDF or DOCX file
@@ -109,8 +127,20 @@ export const resumeApi = {
     },
 
     // Full detail for a single analysis
-    getDetail: async (analysisId: string): Promise<unknown> => {
-        const response = await api.get(`/resume/${analysisId}`);
-        return response.data;
+    getDetail: async (analysisId: string): Promise<ResumeAnalysis & Pick<SavedResume, 'fileName' | 'createdAt'>> => {
+        const { data } = await api.get<SavedResume>(`/resume/${encodeURIComponent(analysisId)}`);
+        const { id, fileName, createdAt, skillsAnalysis, score, ats, codingProfiles, ...parsed } = data;
+        return {
+            analysisId: id, fileName, createdAt, score, ats, skills_analysis: skillsAnalysis,
+            parsed_resume: {
+                ...parsed,
+                name: parsed.name ?? undefined,
+                email: parsed.email ?? undefined,
+                phone: parsed.phone ?? undefined,
+                location: parsed.location ?? undefined,
+                summary: parsed.summary ?? undefined,
+                coding_profiles: codingProfiles,
+            },
+        };
     },
 };

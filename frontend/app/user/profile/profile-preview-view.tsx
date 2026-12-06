@@ -151,9 +151,9 @@ export default function ProfilePreviewView({ profile, backHref, shareUrl, backLa
     }, [shareUrl]);
 
     return (
-        <div className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 selection:bg-zinc-200 dark:selection:bg-zinc-800">
+        <div className="elevate-workspace min-h-screen bg-background text-foreground selection:bg-accent">
             {/* ── Top Bar ─────────────────────────────────────────── */}
-            <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 sticky top-0 z-50">
+            <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur">
                 <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between">
                     <Button
                         variant="ghost"

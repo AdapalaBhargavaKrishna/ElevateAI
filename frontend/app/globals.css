@@ -57,10 +57,122 @@
   --color-gradient-end: hsl(200 80% 55%);
 }
 
+/* Scoped to the product and public marketing pages. */
+.elevate-workspace {
+  --color-background: #f6f8f7;
+  --color-foreground: #14251f;
+  --color-card: #ffffff;
+  --color-card-foreground: #14251f;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #14251f;
+  --color-primary: #18634d;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #edf2ef;
+  --color-secondary-foreground: #244339;
+  --color-muted: #edf2ef;
+  --color-muted-foreground: #536760;
+  --color-accent: #e2f1e9;
+  --color-accent-foreground: #18543f;
+  --color-border: #dce5df;
+  --color-input: #d3ded7;
+  --color-ring: #238369;
+}
+
+.dark .elevate-workspace {
+  --color-background: #101815;
+  --color-foreground: #e8f1eb;
+  --color-card: #17211d;
+  --color-card-foreground: #e8f1eb;
+  --color-popover: #17211d;
+  --color-popover-foreground: #e8f1eb;
+  --color-primary: #91dab9;
+  --color-primary-foreground: #11271e;
+  --color-secondary: #23332b;
+  --color-secondary-foreground: #deece3;
+  --color-muted: #202e27;
+  --color-muted-foreground: #a4b8ad;
+  --color-accent: #243b30;
+  --color-accent-foreground: #b9ebd4;
+  --color-border: #2d4036;
+  --color-input: #354a3e;
+  --color-ring: #91dab9;
+}
+
+.feature-workspace {
+  --color-background: #f4f6fb;
+  --color-foreground: #161f35;
+  --color-card-foreground: #161f35;
+  --color-popover-foreground: #161f35;
+  --color-primary: #5142a4;
+  --color-secondary: #edf0f8;
+  --color-secondary-foreground: #303c5a;
+  --color-muted: #edf0f8;
+  --color-muted-foreground: #53627e;
+  --color-accent: #eae7fb;
+  --color-accent-foreground: #40318d;
+  --color-border: #dbe1ed;
+  --color-input: #d4daea;
+  --color-ring: #6750c5;
+}
+
+.dark .elevate-workspace.feature-workspace {
+  --color-background: #0e1320;
+  --color-foreground: #edf0ff;
+  --color-card: #161e30;
+  --color-card-foreground: #edf0ff;
+  --color-popover: #161e30;
+  --color-popover-foreground: #edf0ff;
+  --color-primary: #c0b4ff;
+  --color-primary-foreground: #201442;
+  --color-secondary: #222c43;
+  --color-secondary-foreground: #e6eafd;
+  --color-muted: #202a40;
+  --color-muted-foreground: #aab7d2;
+  --color-accent: #2e2950;
+  --color-accent-foreground: #e1d9ff;
+  --color-border: #2c3752;
+  --color-input: #3b4766;
+  --color-ring: #c0b4ff;
+}
+
+.feature-workspace > div > main {
+  background-image: radial-gradient(ellipse at 82% 0%, color-mix(in srgb, var(--color-primary) 11%, transparent), transparent 44rem);
+}
+
+.feature-workspace > div > main > div > .min-h-screen.bg-background {
+  background-color: transparent;
+}
+
+.feature-workspace [data-slot="card"] {
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgb(4 12 36 / 0.05), 0 12px 28px -24px rgb(14 24 65 / 0.3);
+}
+
+.feature-workspace nav a[aria-current="page"] {
+  box-shadow: inset 2px 0 var(--color-primary);
+}
+
+@layer components {
+  .workspace-banner {
+    color: #f2f1ff;
+    background: radial-gradient(ellipse at 90% -30%, #6752bc 0%, transparent 68%),
+      radial-gradient(ellipse at 90% 120%, #283e7b, transparent 65%), #171832;
+    border: 1px solid #423873;
+    border-radius: 1.25rem;
+    box-shadow: 0 24px 48px -32px rgb(39 28 87 / 0.6);
+  }
+}
+
 /* =========================
    BASE STYLES
 ========================= */
 @layer base {
+  .elevate-workspace h1,
+  .elevate-workspace h2 {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
   * {
     border-color: var(--color-border);
   }

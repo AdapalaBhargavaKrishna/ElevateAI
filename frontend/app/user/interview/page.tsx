@@ -55,7 +55,8 @@ const sessionModes = [
 ];
 
 const levels = [
-    { value: "junior", label: "Junior", sub: "0–2 years", color: "text-green-600 dark:text-green-400" },
+    { value: "fresher", label: "Fresher", sub: "Starting out", color: "text-green-600 dark:text-green-400" },
+    { value: "junior", label: "Junior", sub: "Up to 2 years", color: "text-green-600 dark:text-green-400" },
     { value: "mid", label: "Mid-Level", sub: "2–5 years", color: "text-blue-600 dark:text-blue-400" },
     { value: "senior", label: "Senior", sub: "5+ years", color: "text-purple-600 dark:text-purple-400" },
 ];
@@ -215,27 +216,27 @@ export default function InterviewCoachPage() {
             <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
 
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="workspace-banner flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
                     <div>
-                        <h1 className="text-2xl font-bold text-foreground">AI Interview Coach</h1>
-                        <p className="text-sm text-muted-foreground mt-1">Practice with our AI-powered mock interviewer</p>
+                        <h1 className="text-3xl font-semibold sm:text-4xl">Interview coach</h1>
+                        <p className="mt-2 text-sm text-indigo-100/85">Build a practice session around your role, level, and interview format.</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={toggleFullscreen} className="gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={toggleFullscreen} className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
                             {isFullscreen
                                 ? <><Minimize2 className="h-4 w-4" /> Exit Fullscreen</>
                                 : <><Maximize2 className="h-4 w-4" /> Enter Fullscreen</>}
                         </Button>
-                        <Link href="/user/interview/history">
-                            <Button variant="outline" size="sm" className="gap-2">
+                        <Button asChild variant="outline" size="sm" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                            <Link href="/user/interview/history">
                                 <History className="h-4 w-4" /> View History
-                            </Button>
-                        </Link>
+                            </Link>
+                        </Button>
                     </div>
                 </div>
 
                 {/* Category Tabs */}
-                <div className="space-y-3">
+                <div className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
                     <h2 className="text-sm font-semibold text-foreground">Interview Category</h2>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {categoryTabs.map((tab, i) => (
@@ -245,6 +246,7 @@ export default function InterviewCoachPage() {
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: i * 0.06 }}
                                 onClick={() => setCategoryType(tab.id)}
+                                aria-pressed={categoryType === tab.id}
                                 className={`p-4 rounded-xl border text-left transition-all hover:shadow-md ${categoryType === tab.id
                                         ? "ring-2 ring-primary bg-primary/10 border-transparent shadow-lg"
                                         : "border-border hover:border-primary/30 bg-card"

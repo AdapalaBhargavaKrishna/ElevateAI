@@ -18,7 +18,8 @@ export type DashboardReport = {
   careerGoal: string;
   elevateScore: number;
   interviewsCompleted: number;
-  latestResumeScore: number;
+  latestResumeScore: number | null;
+  hasRoadmap: boolean;
   roadmapProgress: number;
   recentActivities: Array<{ id: string; title: string; time: string; score: string; iconName: string }>;
   categoryScores: CategoryScore[];
@@ -28,10 +29,10 @@ export type AnalyticsReport = {
   fullName: string;
   avgInterviewScore: number;
   totalInterviews: number;
-  latestResumeAts: number;
+  latestResumeAts: number | null;
   roadmapProgress: number;
   interviewTypeBreakdown: Array<{ type: string; count: number }>;
-  resumeHistory: Array<{ label: string; overall: number; ats: number; date: string }>;
+  resumeHistory: Array<{ label: string; overall: number; ats: number | null; date: string }>;
   roadmapPhases: Array<{
     phaseNumber: number;
     title: string;
@@ -60,7 +61,7 @@ function relativeTime(dateStr: string): string {
 function buildCategoryScores(
   sessions: SessionHistory[],
   assessments: AssessmentSummary[],
-  latestResumeAts: number
+  latestResumeAts: number | null
 ): CategoryScore[] {
   const completed = sessions.filter((s) => s.status === 'completed' && s.totalScore != null);
   const results: CategoryScore[] = [];
@@ -106,7 +107,7 @@ function buildCategoryScores(
   }
 
   // Resume ATS
-  if (latestResumeAts > 0) {
+  if (latestResumeAts !== null) {
     results.push({
       category: 'Resume ATS',
       avgScore: latestResumeAts,
@@ -140,6 +141,11 @@ function buildRecentActivities(sessions: SessionHistory[], resumes: ResumeHistor
   return [...interviewActivities, ...resumeActivities].slice(0, 5);
 }
 
+function latestScoredAts(resumes: ResumeHistoryItem[]): number | null {
+  const score = resumes.find(resume => resume.atsScore !== null)?.atsScore;
+  return score == null ? null : Math.round(score);
+}
+
 export async function getDashboardReport(): Promise<DashboardReport> {
   const { data: meData } = await api.get('/auth/me');
   const userId: string = meData.user?.id;
@@ -162,8 +168,8 @@ export async function getDashboardReport(): Promise<DashboardReport> {
     ? Math.round((completedPhases / roadmapPhases.length) * 100)
     : 0;
 
-  const latestResumeScore = resumes[0]?.overallScore == null ? 0 : Math.round(resumes[0].overallScore);
-  const latestAts = resumes[0]?.atsScore ? Math.round(resumes[0].atsScore as number) : 0;
+  const latestResumeScore = resumes[0]?.overallScore == null ? null : Math.round(resumes[0].overallScore);
+  const latestAts = latestScoredAts(resumes);
   const assessments = roadmapRes.roadmap?.assessments ?? [];
 
   return {
@@ -172,6 +178,7 @@ export async function getDashboardReport(): Promise<DashboardReport> {
     elevateScore: publicProfile.elevateScore || 0,
     interviewsCompleted: completedSessions.length,
     latestResumeScore,
+    hasRoadmap: Boolean(roadmapRes.roadmap),
     roadmapProgress,
     recentActivities: buildRecentActivities(sessions, resumes),
     categoryScores: buildCategoryScores(sessions, assessments, latestAts),
@@ -217,7 +224,7 @@ export async function getAnalyticsReport(): Promise<AnalyticsReport> {
     .map((r, idx) => ({
       label: `#${idx + 1}`,
       overall: Math.round(r.overallScore!),
-      ats: r.atsScore ? Math.round(r.atsScore as number) : 0,
+      ats: r.atsScore === null ? null : Math.round(r.atsScore),
       date: new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     }));
 
@@ -264,7 +271,7 @@ export async function getAnalyticsReport(): Promise<AnalyticsReport> {
     fullName: meData.user?.fullName || 'User',
     avgInterviewScore,
     totalInterviews: completed.length,
-    latestResumeAts: resumesRes.analyses?.[0]?.atsScore ? Math.round(resumesRes.analyses[0].atsScore as number) : 0,
+    latestResumeAts: latestScoredAts(resumesRes.analyses ?? []),
     roadmapProgress,
     interviewTypeBreakdown: [...typeMap.entries()].map(([type, count]) => ({ type, count })),
     resumeHistory,

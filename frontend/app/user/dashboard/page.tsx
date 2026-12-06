@@ -1,260 +1,168 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import { ArrowRight, BarChart3, BookOpen, Clock, FileText, Info, Mic, Target } from 'lucide-react';
-
-import { getDashboardReport, type DashboardReport } from '@/app/lib/dashboard.api';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ArrowRight, ArrowUpRight, BookOpen, BriefcaseBusiness, FileText, Gauge, Mic, Target } from 'lucide-react';
+import { getDashboardReport, type CategoryScore, type DashboardReport } from '@/app/lib/dashboard.api';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 
-const DashboardSkeleton = () => (
-  <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8'>
-    <div className='space-y-2'>
-      <div className='h-10 w-72 rounded-lg animate-pulse bg-muted' />
-      <div className='h-4 w-52 rounded animate-pulse bg-muted/60' />
-    </div>
-    <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
-      {Array.from({ length: 4 }).map((_, idx) => (
-        <div key={idx} className='h-28 rounded-xl animate-pulse bg-card border border-border shadow-sm' />
-      ))}
-    </div>
-    <div className='grid grid-cols-1 lg:grid-cols-3 gap-6'>
-      <div className='lg:col-span-2 h-96 rounded-xl animate-pulse bg-card border border-border shadow-sm' />
-      <div className='h-96 rounded-xl animate-pulse bg-card border border-border shadow-sm' />
-    </div>
-  </div>
-);
+const actions = [
+  { title: 'Resume analysis', text: 'Review and improve your resume.', href: '/user/resume', icon: FileText },
+  { title: 'Mock interview', text: 'Practice and get feedback.', href: '/user/interview', icon: Mic },
+  { title: 'Career roadmap', text: 'Plan what to learn next.', href: '/user/roadmap', icon: BookOpen },
+  { title: 'Job matching', text: 'Explore roles that fit your skills.', href: '/user/jobs', icon: BriefcaseBusiness },
+];
+
+const filters = [
+  { id: 'all', label: 'All' },
+  { id: 'interview', label: 'Interviews' },
+  { id: 'resume', label: 'Resume' },
+  { id: 'assessment', label: 'Assessments' },
+] as const;
+
+type ScoreFilter = 'all' | CategoryScore['source'];
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [report, setReport] = useState<DashboardReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<ScoreFilter>('all');
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        setError('');
-        const data = await getDashboardReport();
-        setReport(data);
-      } catch {
-        setError('Failed to fetch dashboard data.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+    let active = true;
+    getDashboardReport().then(data => {
+      if (active) setReport(data);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
   }, []);
 
-  const statItems = useMemo(() => {
-    if (!report) return [];
-    return [
-      { id: 'elevate', label: 'ElevateAI Score', value: `${report.elevateScore}/100`, icon: BarChart3 },
-      { id: 'interviews', label: 'Interviews Completed', value: String(report.interviewsCompleted), icon: Mic },
-      { id: 'resume', label: 'Latest Resume Score', value: `${report.latestResumeScore}%`, icon: FileText },
-      { id: 'roadmap', label: 'Roadmap Progress', value: `${report.roadmapProgress}%`, icon: BookOpen },
-    ];
-  }, [report]);
+  if (failed) return <div className="mx-auto max-w-lg rounded-2xl border bg-card p-8 text-center" role="alert">
+    <h1 className="text-xl font-semibold">Dashboard unavailable</h1>
+    <p className="mt-2 text-sm text-muted-foreground">We couldn’t load your career progress.</p>
+    <Button onClick={() => window.location.reload()} className="mt-4">Retry</Button>
+  </div>;
 
-  if (loading) return <DashboardSkeleton />;
+  if (!report) return <div className="mx-auto max-w-7xl space-y-5 p-3 sm:p-5" role="status" aria-label="Loading dashboard">
+    <div className="h-64 rounded-3xl bg-muted motion-safe:animate-pulse" />
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {actions.map(action => <div key={action.href} className="h-28 rounded-2xl border bg-card motion-safe:animate-pulse" />)}
+    </div>
+    <div className="h-52 rounded-2xl border bg-card motion-safe:animate-pulse" />
+  </div>;
 
-  if (error || !report) {
-    return (
-      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8'>
-        <Card>
-          <CardContent className='p-10 text-center space-y-3'>
-            <h3 className='text-lg font-semibold'>Dashboard unavailable</h3>
-            <p className='text-sm text-muted-foreground'>{error || 'No data found.'}</p>
-            <Button onClick={() => window.location.reload()}>Retry</Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  const next = report.latestResumeScore === null ? { label: 'Analyze your resume', href: '/user/resume' }
+    : report.interviewsCompleted === 0 ? { label: 'Practice an interview', href: '/user/interview' }
+    : !report.hasRoadmap ? { label: 'Build your roadmap', href: '/user/roadmap' }
+    : { label: 'Explore job matches', href: '/user/jobs' };
+  const score = Math.min(100, Math.max(0, report.elevateScore));
+  const categoryScores = filter === 'all' ? report.categoryScores : report.categoryScores.filter(item => item.source === filter);
+  const metrics = [
+    { label: 'Resume score', value: report.latestResumeScore === null ? '—' : report.latestResumeScore + '%', href: '/user/resume', icon: FileText },
+    { label: 'Interviews completed', value: report.interviewsCompleted, href: '/user/interview/history', icon: Mic },
+    { label: 'Roadmap progress', value: report.hasRoadmap ? report.roadmapProgress + '%' : '—', href: '/user/roadmap', icon: BookOpen },
+  ];
 
-  return (
-    <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8'>
-      <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
-        <div>
-          <h1 className='text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70'>
-            Welcome back, {report.fullName}
-          </h1>
-          <p className='text-muted-foreground mt-2 text-sm font-medium'>Your live interview, resume, and roadmap performance snapshot.</p>
-          {report.careerGoal && (
-            <Badge variant='secondary' className='mt-3 bg-primary/10 text-primary hover:bg-primary/20 transition-colors'>
-              <Target className='h-3 w-3 mr-1.5' /> {report.careerGoal}
-            </Badge>
-          )}
-        </div>
-        <Button onClick={() => router.push('/user/interview')} className='gap-2'>
-          <Mic className='h-4 w-4' /> Start Interview
+  return <div className="mx-auto max-w-7xl space-y-6 p-3 pb-10 sm:p-5">
+    <section className="workspace-hero relative isolate grid gap-7 overflow-hidden rounded-3xl border border-[#28463c] bg-[#0c211a] p-6 text-[#edf9f2] sm:p-8 lg:grid-cols-[1fr_auto] lg:items-center">
+      <div className="min-w-0">
+        {report.careerGoal && <p className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-white/5 px-3 py-1 text-xs text-[#c4edda]">
+          <Target className="size-3.5 shrink-0" /> <span className="truncate">{report.careerGoal}</span>
+        </p>}
+        <h1 className="max-w-xl break-words text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Welcome back, {report.fullName.split(' ')[0]}.</h1>
+        <p className="mt-3 max-w-md text-sm leading-6 text-[#bfd4ca]">Pick up where you left off and take the next step toward your target role.</p>
+        <Button asChild className="mt-6 h-11 rounded-xl bg-[#a7edcf] px-4 text-[#10271f] hover:bg-[#c8f7e3]">
+          <Link href={next.href}>{next.label}<ArrowRight /></Link>
         </Button>
       </div>
-
-      <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
-        {statItems.map((item, index) => (
-          <motion.div
-            key={item.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.06 }}
-          >
-            <Card className='relative overflow-hidden group bg-card/40 backdrop-blur-xl border-border/50 hover:shadow-lg hover:border-primary/30 transition-all duration-300'>
-              <div className='absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500' />
-              <CardContent className='relative z-10'>
-                <div className='flex items-center justify-between'>
-                  <div className='h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 group-hover:bg-primary/20 transition-all duration-300'>
-                    <item.icon className='h-6 w-6 text-primary' />
-                  </div>
-                  <div className='text-right'>
-                    <p className='text-2xl font-bold tracking-tight'>{item.value}</p>
-                    <p className='text-xs font-medium text-muted-foreground mt-1 flex items-center justify-end gap-1'>
-                      {item.label}
-                      {item.id === 'elevate' && (
-                        <span
-                          title='ElevateAI Score is calculated from your interview performance, resume quality, roadmap progress, assessment results, and profile completeness.'
-                          className='inline-flex'
-                        >
-                          <Info className='h-3 w-3' />
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ))}
+      <div className="flex items-center gap-4 rounded-2xl border border-white/15 bg-[#142e25]/80 p-4 lg:min-w-60">
+        <div className="grid size-[76px] shrink-0 place-items-center rounded-full" style={{ background: 'conic-gradient(#a7edcf ' + score + '%, #34574a 0)' }}>
+          <div className="grid size-[64px] place-items-center rounded-full bg-[#122820]">
+            <span className="text-2xl font-semibold tabular-nums">{score}</span>
+          </div>
+        </div>
+        <div>
+          <p className="font-semibold">ElevateScore</p>
+          <p className="mt-1 text-xs text-[#bfd4ca]">Career readiness · out of 100</p>
+        </div>
       </div>
+    </section>
 
-      <div className='grid grid-cols-1 lg:grid-cols-3 gap-6'>
-        <Card className='lg:col-span-2'>
-          <CardHeader>
-            <CardTitle className='flex items-center gap-2'>
-              <BarChart3 className='h-4 w-4 text-primary' /> Performance by Category
-            </CardTitle>
-            <p className='text-xs text-muted-foreground -mt-1'>Your scores across interviews, roadmap assessments, and resume — all in one view.</p>
-          </CardHeader>
-          <CardContent>
-            {report.categoryScores.length ? (
-              <div className='space-y-5'>
-                {report.categoryScores.map((cat, idx) => {
-                  const color = cat.avgScore >= 70 ? '#10b981' : cat.avgScore >= 40 ? '#f59e0b' : '#ef4444';
-                  const SourceIcon = cat.source === 'assessment' ? BookOpen : cat.source === 'resume' ? FileText : Mic;
-                  const sourceLabel = cat.source === 'assessment' ? 'assessment' : cat.source === 'resume' ? 'analysis' : 'interview';
-                  return (
-                    <motion.div
-                      key={cat.category}
-                      initial={{ opacity: 0, x: -12 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.08 }}
-                    >
-                      <div className='flex items-center justify-between text-sm mb-1.5'>
-                        <span className='font-medium flex items-center gap-1.5'>
-                          <SourceIcon className='h-3.5 w-3.5 text-muted-foreground' />
-                          {cat.category}
-                        </span>
-                        <span className='text-muted-foreground text-xs'>
-                          {cat.avgScore}/100
-                          <span className='opacity-60 ml-1'>({cat.count} {cat.count === 1 ? sourceLabel : sourceLabel + 's'})</span>
-                        </span>
-                      </div>
-                      <div className='h-3 rounded-full bg-muted overflow-hidden'>
-                        <motion.div
-                          className='h-full rounded-full'
-                          style={{ backgroundColor: color }}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${cat.avgScore}%` }}
-                          transition={{ duration: 0.8, ease: 'easeOut', delay: idx * 0.08 }}
-                        />
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className='h-80 flex items-center justify-center text-sm text-muted-foreground'>
-                Complete interviews or assessments to see your performance breakdown.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Activity</CardTitle>
-          </CardHeader>
-          <CardContent className='p-0 divide-y divide-border'>
-            {report.recentActivities.length ? (
-              report.recentActivities.map((activity) => (
-                <div key={activity.id} className='p-4 flex items-start gap-3'>
-                  <div className='h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center'>
-                    {activity.iconName === 'Mic' ? (
-                      <Mic className='h-4 w-4 text-primary' />
-                    ) : (
-                      <FileText className='h-4 w-4 text-primary' />
-                    )}
-                  </div>
-                  <div className='min-w-0 flex-1'>
-                    <p className='text-sm font-medium truncate'>{activity.title}</p>
-                    <p className='text-xs text-muted-foreground flex items-center gap-1 mt-1'>
-                      <Clock className='h-3 w-3' /> {activity.time}
-                    </p>
-                  </div>
-                  <Badge variant='secondary' className='text-xs'>
-                    {activity.score}
-                  </Badge>
-                </div>
-              ))
-            ) : (
-              <div className='p-6 text-sm text-muted-foreground'>No activity yet.</div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
-        <button onClick={() => router.push('/user/interview')} className='text-left group'>
-          <Card className='bg-card/40 backdrop-blur-md border-border/50 hover:border-primary/50 hover:shadow-md transition-all duration-300 group-hover:-translate-y-1'>
-            <CardContent className=' flex flex-col h-full'>
-              <div className='h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary group-hover:text-primary-foreground transition-colors'>
-                <Mic className='h-5 w-5 text-primary group-hover:text-primary-foreground transition-colors' />
-              </div>
-              <p className='font-semibold text-foreground group-hover:text-primary transition-colors'>Interview Coach</p>
-              <p className='text-sm text-muted-foreground mt-1 flex-1'>Practice with AI interviewer</p>
-              <ArrowRight className='h-4 w-4 text-muted-foreground mt-4 group-hover:text-primary group-hover:translate-x-1 transition-all' />
-            </CardContent>
-          </Card>
-        </button>
-        <button onClick={() => router.push('/user/resume')} className='text-left group'>
-          <Card className='bg-card/40 backdrop-blur-md border-border/50 hover:border-primary/50 hover:shadow-md transition-all duration-300 group-hover:-translate-y-1'>
-            <CardContent className='flex flex-col h-full'>
-              <div className='h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary group-hover:text-primary-foreground transition-colors'>
-                <FileText className='h-5 w-5 text-primary group-hover:text-primary-foreground transition-colors' />
-              </div>
-              <p className='font-semibold text-foreground group-hover:text-primary transition-colors'>Resume Analyzer</p>
-              <p className='text-sm text-muted-foreground mt-1 flex-1'>Upload and score your latest resume</p>
-              <ArrowRight className='h-4 w-4 text-muted-foreground mt-4 group-hover:text-primary group-hover:translate-x-1 transition-all' />
-            </CardContent>
-          </Card>
-        </button>
-        <button onClick={() => router.push('/user/roadmap')} className='text-left group'>
-          <Card className='bg-card/40 backdrop-blur-md border-border/50 hover:border-primary/50 hover:shadow-md transition-all duration-300 group-hover:-translate-y-1'>
-            <CardContent className='flex flex-col h-full'>
-              <div className='h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary group-hover:text-primary-foreground transition-colors'>
-                <BookOpen className='h-5 w-5 text-primary group-hover:text-primary-foreground transition-colors' />
-              </div>
-              <p className='font-semibold text-foreground group-hover:text-primary transition-colors'>Career Roadmap</p>
-              <p className='text-sm text-muted-foreground mt-1 flex-1'>Track your phase progress</p>
-              <ArrowRight className='h-4 w-4 text-muted-foreground mt-4 group-hover:text-primary group-hover:translate-x-1 transition-all' />
-            </CardContent>
-          </Card>
-        </button>
-      </div>
+    <div className="grid gap-3 sm:grid-cols-3">
+      {metrics.map(({ label, value, href, icon: Icon }, index) => (
+        <motion.div key={href} initial={reducedMotion ? false : { opacity: 0, y: 9 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.045 }}>
+          <Link href={href} className="group flex h-full items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/60 sm:p-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"><Icon className="size-5" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+            </div>
+            <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
+          </Link>
+        </motion.div>
+      ))}
     </div>
-  );
+
+    <section aria-labelledby="quick-actions">
+      <h2 id="quick-actions" className="mb-3 text-xl font-semibold">Quick actions</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {actions.map(({ title, text, href, icon: Icon }) => <Link key={href} href={href}
+          className="group flex items-start gap-3 rounded-2xl border bg-card p-4 transition-colors hover:border-primary/55 hover:bg-accent/40">
+          <Icon className="mt-0.5 size-[18px] shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold">{title}</h3>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{text}</p>
+          </div>
+          <ArrowRight className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform motion-safe:group-hover:translate-x-0.5" />
+        </Link>)}
+      </div>
+    </section>
+
+    <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+      <section className="rounded-2xl border bg-card p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Gauge className="size-4 text-primary" /> Performance</h2>
+          <Button asChild variant="ghost" size="sm"><Link href="/user/analytics">View analytics<ArrowUpRight /></Link></Button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1" role="group" aria-label="Filter performance">
+          {filters.map(item => <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}
+            className={'rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring ' + (filter === item.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+            {item.label}
+          </button>)}
+        </div>
+        <div className="mt-5 space-y-4" aria-live="polite">
+          {categoryScores.length ? categoryScores.map(item => (
+            <div key={item.source + item.category}>
+              <div className="flex justify-between gap-3 text-sm">
+                <span className="font-medium">{item.category}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{item.avgScore}/100</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                <motion.div initial={reducedMotion ? false : { width: 0 }} animate={{ width: item.avgScore + '%' }}
+                  className="h-full rounded-full bg-primary" transition={{ duration: reducedMotion ? 0 : 0.35 }} />
+              </div>
+            </div>
+          )) : <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">No scores for this view yet.</p>}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-5 shadow-sm">
+        <h2 className="text-lg font-semibold">Recent activity</h2>
+        {report.recentActivities.length > 0 ? <ul className="mt-2 divide-y">
+          {report.recentActivities.map(activity => <li key={activity.id} className="flex items-center gap-3 py-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-primary">
+              {activity.iconName === 'Mic' ? <Mic className="size-4" /> : <FileText className="size-4" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-medium">{activity.title}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{activity.time}</p>
+            </div>
+            <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums">{activity.score}</span>
+          </li>)}
+        </ul> : <p className="mt-4 rounded-xl border border-dashed p-5 text-sm text-muted-foreground">Your resume analyses and completed interviews will appear here.</p>}
+      </section>
+    </div>
+  </div>;
 }

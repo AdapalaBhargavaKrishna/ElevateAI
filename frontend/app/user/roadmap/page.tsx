@@ -119,15 +119,15 @@ function GenerateRoadmapForm({ onGenerated }: { onGenerated: (roadmap: Roadmap) 
     };
 
     return (
-        <div className="min-h-screen bg-background flex items-center justify-center px-4">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-lg">
-                <div className="text-center mb-8">
-                    <div className="h-16 w-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                        <Sparkles className="h-8 w-8 text-primary" />
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="grid items-start gap-5 lg:grid-cols-[0.85fr_1.15fr]">
+                <div className="workspace-banner p-6 sm:p-9">
+                    <div className="mb-5 grid size-12 place-items-center rounded-xl bg-white/10">
+                        <Sparkles className="size-6 text-indigo-200" />
                     </div>
-                    <h1 className="text-3xl font-bold text-foreground">Build Your Career Roadmap</h1>
-                    <p className="text-muted-foreground mt-2 text-sm">
-                        Generate a personalized roadmap with deeper phase assessments and tracked learning progress.
+                    <h1 className="text-3xl font-semibold sm:text-4xl">Build your career roadmap</h1>
+                    <p className="mt-3 text-sm leading-relaxed text-indigo-100/85">
+                        Set a target role and choose your experience level to get a learning plan with resources and phase assessments.
                     </p>
                 </div>
 

@@ -48,7 +48,7 @@ export default function PreviewPage() {
             profile={profile}
             backHref="/user/profile"
             backLabel="Back to Profile"
-            shareUrl={`/profile/${profile.id}`}
+            shareUrl={`localhost:3000/profile/${profile.id}`}
         />
     );
 }

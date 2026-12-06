@@ -93,6 +93,18 @@ export interface SessionHistory {
     completedAt: string | null;
 }
 
+export interface InterviewSessionDetail extends SessionHistory {
+    questions: {
+        id: string;
+        questionText: string;
+        userAnswer: string | null;
+        overallScore: number | null;
+        strengths: string | null;
+        weaknesses: string | null;
+        improvementSuggestions: string | null;
+    }[];
+}
+
 export interface RunPythonRequest {
     code: string;
     stdin?: string;
@@ -181,7 +193,7 @@ export const interviewApi = {
         return response.data;
     },
 
-    getSessionDetail: async (sessionId: string): Promise<{ session: unknown }> => {
+    getSessionDetail: async (sessionId: string): Promise<{ session: InterviewSessionDetail }> => {
         const response = await api.get(`/interview/session/${sessionId}`);
         return response.data;
     },

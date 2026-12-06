@@ -1,355 +1,101 @@
 'use client';
 
-import React, { useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-    LayoutDashboard,
-    User,
-    Mic,
-    FileText,
-    Map,
-    BarChart3,
-    MessageSquare,
-    Settings,
-    ChevronsLeft,
-    Menu,
-    Code2,
-    TestTube,
+    ArrowUpRight, BarChart3, BriefcaseBusiness, Code2, FileText, Grid2X2,
+    LayoutDashboard, Map, MessageSquare, Mic, Settings, TestTube, User,
 } from 'lucide-react';
 import { useSidebar } from '@/context/SidebarContext';
 import { Button } from '@/components/ui/button';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
-const SidebarNavItem = ({
-    to,
-    icon: Icon,
-    label,
-    badge,
-}: {
-    to: string;
-    icon: any;
-    label: string;
-    badge?: string;
-}) => {
-    const pathname = usePathname();
-    const { collapsed, mobileOpen, setMobileOpen } = useSidebar();
-    const isActive = pathname === to;
-
-    const handleClick = () => {
-        if (mobileOpen) setMobileOpen(false);
-    };
-
-    const content = (
-        <div
-            className={`
-                flex items-center gap-3 rounded-lg transition-all duration-200 cursor-pointer
-                ${collapsed ? 'justify-center px-2 py-3' : 'px-3 py-2.5'}
-                ${isActive
-                    ? 'bg-primary/10 text-primary border-l-2 border-primary'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }
-            `}
-        >
-            <Icon className={`h-5 w-5 shrink-0 ${isActive ? 'text-primary' : ''}`} />
-            {!collapsed && (
-                <>
-                    <span className="flex-1 text-sm font-medium">{label}</span>
-                    {badge && (
-                        <Badge
-                            variant={badge === 'AI' ? 'default' : 'secondary'}
-                            className={`
-                                text-[10px] px-1.5 py-0.5 h-5
-                                ${badge === 'AI' ? 'bg-primary/10 text-primary hover:bg-primary/10' : ''}
-                                ${badge === 'New' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : ''}
-                            `}
-                        >
-                            {badge}
-                        </Badge>
-                    )}
-                </>
-            )}
-        </div>
-    );
-
-    return collapsed && !mobileOpen ? (
-        <TooltipProvider delayDuration={0}>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <Link href={to} onClick={handleClick}>{content}</Link>
-                </TooltipTrigger>
-                <TooltipContent side="right" className="flex items-center gap-2">
-                    <span>{label}</span>
-                    {badge && (
-                        <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 text-xs">
-                            {badge}
-                        </Badge>
-                    )}
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
-    ) : (
-        <Link href={to} onClick={handleClick}>{content}</Link>
-    );
-};
-
-const mainNav = [
-    { to: '/user/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-    { to: '/user/profile', icon: User, label: 'Profile' },
-    { to: '/user/interview', icon: Mic, label: 'Interview Coach', badge: 'AI' },
-    { to: '/user/resume', icon: FileText, label: 'Resume Analyzer', badge: 'AI' },
-    { to: '/user/roadmap', icon: Map, label: 'Career Roadmap' },
-    { to: '/user/analytics', icon: BarChart3, label: 'Analytics' },
+export const workspaceSections = [
+    { label: 'Workspace', items: [
+        { to: '/user/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+        { to: '/user/jobs', icon: BriefcaseBusiness, label: 'Jobs' },
+        { to: '/user/resume', icon: FileText, label: 'Resume Analyzer' },
+        { to: '/user/interview', icon: Mic, label: 'Interview Coach' },
+        { to: '/user/roadmap', icon: Map, label: 'Career Roadmap' },
+        { to: '/user/analytics', icon: BarChart3, label: 'Analytics' },
+    ] },
+    { label: 'Tools', items: [
+        { to: '/user/assistant', icon: MessageSquare, label: 'AI Assistant' },
+        { to: '/user/playground', icon: Code2, label: 'Code Playground' },
+        { to: '/user/assessments', icon: TestTube, label: 'Assessments' },
+    ] },
+    { label: 'Account', items: [
+        { to: '/user/profile', icon: User, label: 'Profile' },
+        { to: '/user/myinfo', icon: User, label: 'My Info' },
+        { to: '/user/settings', icon: Settings, label: 'Settings' },
+    ] },
 ];
 
-const toolsNav = [
-    { to: '/user/assistant', icon: MessageSquare, label: 'AI Assistant', badge: 'New' },
-    { to: '/user/playground', icon: Code2, label: 'Code Playground' },
-    { to: '/user/assessments', icon: TestTube, label: 'Assessments' },
-];
-
-const accountNav = [
-    { to: '/user/myinfo', icon: User, label: 'MyInfo' },
-    { to: '/user/settings', icon: Settings, label: 'Settings' },
-];
-
-// Reusable nav section for mobile (no collapse logic needed)
-const MobileNavSection = ({
-    items,
-    pathname,
-    setMobileOpen,
-}: {
-    items: typeof toolsNav;
-    pathname: string;
-    setMobileOpen: (v: boolean) => void;
-}) => (
-    <div className="space-y-0.5">
-        {items.map((item) => (
-            <Link key={item.to} href={item.to} onClick={() => setMobileOpen(false)}>
-                <div
-                    className={`
-                        flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 cursor-pointer
-                        ${pathname === item.to
-                            ? 'bg-primary/10 text-primary border-l-2 border-primary'
-                            : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                        }
-                    `}
-                >
-                    <item.icon className={`h-5 w-5 shrink-0 ${pathname === item.to ? 'text-primary' : ''}`} />
-                    <span className="flex-1 text-sm font-medium">{item.label}</span>
-                    {item.badge && (
-                        <Badge
-                            variant={item.badge === 'AI' ? 'default' : 'secondary'}
-                            className={`
-                                text-[10px] px-1.5 py-0.5 h-5
-                                ${item.badge === 'AI' ? 'bg-primary/10 text-primary hover:bg-primary/10' : ''}
-                                ${item.badge === 'New' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : ''}
-                            `}
-                        >
-                            {item.badge}
-                        </Badge>
-                    )}
-                </div>
-            </Link>
-        ))}
-    </div>
-);
+export const workspaceLinks = workspaceSections.flatMap(section => section.items);
+const pinnedTools = new Set(['dashboard', 'jobs', 'resume', 'interview', 'roadmap', 'assistant']);
+const railLinks = workspaceLinks.filter(item => pinnedTools.has(item.to.split('/').at(-1) ?? ''));
 
 export function AppSidebar() {
-    const { collapsed, toggle, mobileOpen, setMobileOpen } = useSidebar();
+    const { navigationOpen, setNavigationOpen } = useSidebar();
     const pathname = usePathname();
+    const isActive = (to: string) => pathname === to || pathname.startsWith(to + '/');
 
-    useEffect(() => {
-        setMobileOpen(false);
-    }, [pathname, setMobileOpen]);
-
-    const handleLogoClick = () => {
-        if (collapsed) toggle();
-    };
-
-    const DesktopSidebar = () => (
-        <motion.aside
-            initial={false}
-            animate={{ width: collapsed ? 72 : 260 }}
-            transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-            className="hidden md:flex shrink-0 flex-col border-r border-border bg-card h-screen sticky top-0 overflow-hidden"
-        >
-            {/* Header */}
-            <div className="flex items-center h-16 border-b border-border px-3 gap-2.5">
-                <div
-                    className="relative shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
-                    onClick={handleLogoClick}
-                    title={collapsed ? 'Click to expand sidebar' : ''}
-                >
-                    {collapsed ? (
-                        <Image src="/favicon.png" alt="Elevate AI" width={40} height={40} className="invert dark:invert-0" />
-                    ) : (
-                        <Image src="/logo.png" alt="Elevate AI" width={100} height={40} className="invert dark:invert-0 object-contain" />
-                    )}
-                </div>
-                <div className="ml-auto shrink-0">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={toggle}
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    >
-                        <motion.div animate={{ rotate: collapsed ? 180 : 0 }} transition={{ duration: 0.25 }}>
-                            <ChevronsLeft className="h-4 w-4" />
-                        </motion.div>
-                    </Button>
-                </div>
-            </div>
-
-            <ScrollArea className="flex-1">
-                <nav className="px-2 py-4 space-y-1">
-                    {/* Main */}
-                    <AnimatePresence>
-                        {!collapsed && (
-                            <motion.p
-                                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                                transition={{ duration: 0.15 }}
-                                className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60"
-                            >
-                                Main
-                            </motion.p>
-                        )}
-                    </AnimatePresence>
-                    <div className="space-y-0.5">
-                        {mainNav.map((item) => <SidebarNavItem key={item.to} {...item} />)}
-                    </div>
-
-                    <Separator className="my-4" />
-
-                    {/* Tools */}
-                    <AnimatePresence>
-                        {!collapsed && (
-                            <motion.p
-                                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                                transition={{ duration: 0.15 }}
-                                className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60"
-                            >
-                                Tools
-                            </motion.p>
-                        )}
-                    </AnimatePresence>
-                    <div className="space-y-0.5">
-                        {toolsNav.map((item) => <SidebarNavItem key={item.to} {...item} />)}
-                    </div>
-
-                    <Separator className="my-4" />
-
-                    {/* Account */}
-                    <AnimatePresence>
-                        {!collapsed && (
-                            <motion.p
-                                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                                transition={{ duration: 0.15 }}
-                                className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60"
-                            >
-                                Account
-                            </motion.p>
-                        )}
-                    </AnimatePresence>
-                    <div className="space-y-0.5">
-                        {accountNav.map((item) => <SidebarNavItem key={item.to} {...item} />)}
-                    </div>
-                </nav>
-            </ScrollArea>
-
-            {/* Footer */}
-            <div className="p-2 border-t border-border">
-                <div className={`flex items-center gap-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer ${collapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2'}`}>
-                    <Avatar className="h-8 w-8">
-                        <AvatarFallback className="bg-primary text-primary-foreground text-xs">BK</AvatarFallback>
-                    </Avatar>
-                    <AnimatePresence>
-                        {!collapsed && (
-                            <motion.div
-                                initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }}
-                                exit={{ opacity: 0, width: 0 }} transition={{ duration: 0.2 }}
-                                className="flex-1 min-w-0 overflow-hidden"
-                            >
-                                <p className="text-sm font-medium truncate text-foreground">Bhargava Krishna</p>
-                                <p className="text-xs text-muted-foreground truncate">Pro Plan</p>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                </div>
-            </div>
-        </motion.aside>
-    );
-
-    const MobileSidebar = () => (
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="fixed bottom-4 right-4 z-50 md:hidden rounded-full h-12 w-12 shadow-lg bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                    <Menu className="h-5 w-5" />
-                </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-[280px] p-0">
-                <div className="flex flex-col h-full">
-                    <div className="flex items-center h-16 border-b border-border px-4">
-                        <Image src="/logo.png" alt="Elevate AI" width={100} height={40} className="invert dark:invert-0 object-contain" />
-                    </div>
-
-                    <ScrollArea className="flex-1">
-                        <nav className="px-2 py-4 space-y-1">
-                            {/* Main */}
-                            <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">Main</p>
-                            <MobileNavSection items={mainNav} pathname={pathname} setMobileOpen={setMobileOpen} />
-
-                            <Separator className="my-4" />
-
-                            {/* Tools */}
-                            <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">Tools</p>
-                            <MobileNavSection items={toolsNav} pathname={pathname} setMobileOpen={setMobileOpen} />
-
-                            <Separator className="my-4" />
-
-                            {/* Account */}
-                            <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">Account</p>
-                            <MobileNavSection items={accountNav} pathname={pathname} setMobileOpen={setMobileOpen} />
+    return <>
+        <aside className="sticky top-0 hidden h-dvh w-[76px] shrink-0 py-3 pl-3 md:flex">
+            <div className="flex w-full flex-col items-center gap-3 rounded-[1.45rem] border border-[#323651] bg-[#171b32] px-1.5 py-3 text-white shadow-lg shadow-black/15 dark:border-white/15 dark:bg-black">
+                <Link href="/user/dashboard" aria-label="ElevateAI dashboard" className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 hover:bg-white/15">
+                    <Image src="/favicon.png" alt="" width={26} height={26} className="size-6 object-contain" />
+                </Link>
+                <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
+                    <TooltipProvider delayDuration={150}>
+                        <nav aria-label="Pinned tools" className="flex flex-col gap-1.5">
+                            {railLinks.map(({ to, label, icon: Icon }) => <Tooltip key={to}>
+                                <TooltipTrigger asChild>
+                                    <Link href={to} aria-label={label} aria-current={isActive(to) ? 'page' : undefined}
+                                        className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors ${isActive(to) ? 'bg-[#c7baff] text-[#241a49]' : 'text-[#cad0ed] hover:bg-white/10 hover:text-white'}`}>
+                                        <Icon className="size-[19px]" />
+                                    </Link>
+                                </TooltipTrigger>
+                                <TooltipContent side="right" sideOffset={13}>{label}</TooltipContent>
+                            </Tooltip>)}
                         </nav>
-                    </ScrollArea>
-
-                    <div className="p-4 border-t border-border">
-                        <div className="flex items-center gap-3">
-                            <Avatar className="h-10 w-10">
-                                <AvatarFallback className="bg-primary text-primary-foreground">BK</AvatarFallback>
-                            </Avatar>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium truncate text-foreground">Bhargava Krishna</p>
-                                <p className="text-xs text-muted-foreground truncate">Pro Plan</p>
-                            </div>
-                        </div>
-                    </div>
+                    </TooltipProvider>
                 </div>
+                <Button variant="ghost" size="icon" aria-label="Open all tools" title="All tools" onClick={() => setNavigationOpen(true)}
+                    aria-expanded={navigationOpen} className="shrink-0 rounded-xl border border-white/15 text-[#e2ddff] hover:bg-white/15 hover:text-white">
+                    <Grid2X2 />
+                </Button>
+            </div>
+        </aside>
+
+        <Sheet open={navigationOpen} onOpenChange={setNavigationOpen}>
+            <SheetContent side="left" aria-describedby={undefined} className="elevate-workspace feature-workspace w-[min(24rem,95vw)] gap-0 bg-card p-0 text-foreground dark:border-white/15 dark:bg-black">
+                <SheetTitle className="flex h-16 shrink-0 items-center gap-3 border-b px-5">
+                    <span className="grid size-9 place-items-center rounded-xl bg-accent text-primary"><Grid2X2 className="size-4" /></span>
+                    All workspace tools
+                </SheetTitle>
+                <ScrollArea className="min-h-0 flex-1">
+                    <nav aria-label="All workspace tools" className="space-y-5 p-4">
+                        {workspaceSections.map(section => <section key={section.label} className="space-y-2">
+                            <h2 className="px-1 text-xs font-semibold text-muted-foreground">{section.label}</h2>
+                            <div className="grid grid-cols-2 gap-2">
+                                {section.items.map(({ to, label, icon: Icon }) => (
+                                    <Link key={to} href={to} onClick={() => setNavigationOpen(false)} aria-current={isActive(to) ? 'page' : undefined}
+                                        className={`group flex min-h-20 min-w-0 flex-col justify-between gap-2 rounded-xl border p-3 text-sm font-medium hover:border-primary/45 ${isActive(to) ? 'bg-accent text-accent-foreground' : 'bg-background'}`}>
+                                        <span className="flex items-center justify-between text-primary">
+                                            <Icon className="size-4" /><ArrowUpRight className="size-3.5 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+                                        </span>
+                                        {label}
+                                    </Link>
+                                ))}
+                            </div>
+                        </section>)}
+                    </nav>
+                </ScrollArea>
             </SheetContent>
         </Sheet>
-    );
-
-    return (
-        <>
-            <DesktopSidebar />
-            <MobileSidebar />
-        </>
-    );
+    </>;
 }

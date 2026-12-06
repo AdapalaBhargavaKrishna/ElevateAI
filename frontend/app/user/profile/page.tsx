@@ -269,10 +269,10 @@ export default function ProfilePage() {
                                         <div className="flex items-center gap-3 bg-gradient-to-br from-primary/5 to-primary/10 px-4 py-2.5 rounded-xl shrink-0">
                                             <div className="relative h-12 w-12">
                                                 <svg className="h-12 w-12 -rotate-90" viewBox="0 0 48 48">
-                                                    <circle cx="24" cy="24" r="20" fill="none" stroke="hsl(var(--muted))" strokeWidth="3" strokeOpacity="0.3" />
+                                                    <circle cx="24" cy="24" r="20" fill="none" stroke="var(--color-muted)" strokeWidth="3" strokeOpacity="0.3" />
                                                     <circle
                                                         cx="24" cy="24" r="20" fill="none"
-                                                        stroke="hsl(var(--primary))" strokeWidth="3" strokeLinecap="round"
+                                                        stroke="var(--color-primary)" strokeWidth="3" strokeLinecap="round"
                                                         strokeDasharray={`${((me?.elevateScore ?? 0) / 100) * 125.6} 125.6`}
                                                     />
                                                 </svg>

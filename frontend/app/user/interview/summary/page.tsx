@@ -3,7 +3,7 @@
 
 import React, { Suspense, useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { interviewApi, SessionSummaryResponse } from '../../../lib/interview.api';
+import { interviewApi, type InterviewSessionDetail, type SessionSummaryResponse } from '../../../lib/interview.api';
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,17 +20,26 @@ function InterviewSummaryPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const sessionId = searchParams.get('session_id');
+    const reviewSavedAnswers = searchParams.get('review') === '1';
 
     const [summaryData, setSummaryData] = useState<SessionSummaryResponse | null>(null);
+    const [savedSession, setSavedSession] = useState<InterviewSessionDetail | null>(null);
     const [isLoading, setIsLoading]     = useState(true);
     const [error, setError]             = useState<string | null>(null);
 
     const fetchSummaryData = useCallback(async () => {
         setIsLoading(true);
         setError(null);
+        setSavedSession(null);
+        setSummaryData(null);
         try {
-            const data = await interviewApi.getSummary(sessionId!);
-            setSummaryData(data);
+            if (reviewSavedAnswers) {
+                const { session } = await interviewApi.getSessionDetail(sessionId!);
+                setSavedSession(session);
+            } else {
+                const data = await interviewApi.getSummary(sessionId!);
+                setSummaryData(data);
+            }
         } catch (err: unknown) {
             const maybeErr = err as { response?: { data?: { message?: string } } };
             const message = maybeErr.response?.data?.message || 'Failed to load interview summary';
@@ -39,7 +48,7 @@ function InterviewSummaryPageContent() {
         } finally {
             setIsLoading(false);
         }
-    }, [sessionId]);
+    }, [reviewSavedAnswers, sessionId]);
 
     useEffect(() => {
         if (!sessionId) { router.push('/user/interview'); return; }
@@ -97,10 +106,52 @@ function InterviewSummaryPageContent() {
             <div className="min-h-screen bg-background flex items-center justify-center">
                 <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-                    <p className="text-muted-foreground">Analysing your interview performance…</p>
+                    <p className="text-muted-foreground">{reviewSavedAnswers ? 'Loading saved answers…' : 'Analysing your interview performance…'}</p>
                 </div>
             </div>
         );
+    }
+
+    if (savedSession && !error) {
+        const answered = savedSession.questions.filter(question => Boolean(question.userAnswer?.trim()));
+        return <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+            <header className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-2">
+                    <h1 className="text-2xl font-bold">Interview Summary</h1>
+                    <p className="text-sm text-muted-foreground">{savedSession.role} · {savedSession.level} · {savedSession.interviewType.replaceAll('_', ' ')}</p>
+                    <Badge variant="secondary">Incomplete · {answered.length} answered of {savedSession.questionCount} planned</Badge>
+                </div>
+                <Button asChild variant="outline"><Link href="/user/interview/history">Back to history</Link></Button>
+            </header>
+            <section className="space-y-4" aria-label="Saved answers">
+                <h2 className="text-lg font-semibold">Saved answers</h2>
+                {answered.length === 0 && <p className="text-sm text-muted-foreground">No answers were saved for this session.</p>}
+                {answered.map(question => {
+                    const { heading, body } = parseQuestionPayload(question.questionText);
+                    return <Card key={question.id}>
+                        <CardContent className="space-y-3 pt-6">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                <h3 className="font-semibold">{heading}</h3>
+                                {question.overallScore !== null && <Badge variant="outline">{toDisplayScore100(question.overallScore)}/100</Badge>}
+                            </div>
+                            {body && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{body}</p>}
+                            <div className="rounded-md bg-muted p-3 text-sm">
+                                <h4 className="mb-1 font-medium">Your answer</h4>
+                                <p className="whitespace-pre-wrap break-words">{question.userAnswer}</p>
+                            </div>
+                            {([
+                                ['Strengths', question.strengths],
+                                ['Weaknesses', question.weaknesses],
+                                ['Suggestions', question.improvementSuggestions],
+                            ] as const).map(([label, value]) => value && <div key={label} className="text-sm">
+                                <h4 className="font-medium">{label}</h4>
+                                <p className="whitespace-pre-wrap text-muted-foreground">{value}</p>
+                            </div>)}
+                        </CardContent>
+                    </Card>;
+                })}
+            </section>
+        </main>;
     }
 
     if (error || !summaryData) {

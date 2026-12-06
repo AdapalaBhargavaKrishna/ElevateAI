@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useCallback, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
     Brain, Clock, Trophy, CheckCircle2, XCircle, ArrowRight,
     RotateCcw, Target, Lock, AlertCircle, RefreshCw, ChevronLeft,
-    Sparkles, BookOpen
+    Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -286,7 +286,6 @@ function ResultView({
     onBack: () => void;
 }) {
     const router = useRouter();
-    const [showAnswers, setShowAnswers] = useState(false);
 
     return (
         <div className="max-w-7xl mx-auto space-y-6">
@@ -335,65 +334,49 @@ function ResultView({
 
                         {/* Per-question summary */}
                         {result.results.length > 0 && (
-                            <div className="text-left space-y-2">
-                                <button
-                                    onClick={() => setShowAnswers((v) => !v)}
-                                    className="text-xs text-primary flex items-center gap-1 hover:underline"
-                                >
-                                    <BookOpen className="h-3 w-3" />
-                                    {showAnswers ? 'Hide' : 'Show'} detailed answers
-                                </button>
-                                <AnimatePresence>
-                                    {showAnswers && (
-                                        <motion.div
-                                            initial={{ height: 0, opacity: 0 }}
-                                            animate={{ height: 'auto', opacity: 1 }}
-                                            exit={{ height: 0, opacity: 0 }}
-                                            className="space-y-3 overflow-hidden"
-                                        >
-                                            {result.results.map((r, i) => (
-                                                <div
-                                                    key={i}
-                                                    className={`p-3 rounded-lg border text-sm ${
-                                                        r.isCorrect
-                                                            ? 'bg-green-500/5 border-green-200 dark:border-green-800'
-                                                            : 'bg-destructive/5 border-destructive/20'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-start gap-2">
-                                                        {r.isCorrect ? (
-                                                            <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
-                                                        ) : (
-                                                            <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
-                                                        )}
-                                                        <div>
-                                                            <div className="font-medium text-foreground">
-                                                                <RichText text={r.question} />
-                                                            </div>
-                                                            {!r.isCorrect && (
-                                                                <p className="text-xs text-muted-foreground mt-1">
-                                                                    You chose:{' '}
-                                                                    <span className="text-destructive">
-                                                                        {assessment.questions[i]?.options[r.chosen]}
-                                                                    </span>
-                                                                    {' · '}Correct:{' '}
-                                                                    <span className="text-green-600">
-                                                                        {assessment.questions[i]?.options[r.correct]}
-                                                                    </span>
-                                                                </p>
-                                                            )}
-                                                            {r.explanation && (
-                                                                <div className="text-xs text-muted-foreground mt-1 italic">
-                                                                    <RichText text={r.explanation} />
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
+                            <div className="space-y-3 text-left">
+                                <h3 className="text-sm font-semibold">Detailed answers</h3>
+                                {result.results.map((r, i) => (
+                                    <div
+                                        key={i}
+                                        className={`p-3 rounded-lg border text-sm ${
+                                            r.isCorrect
+                                                ? 'bg-green-500/5 border-green-200 dark:border-green-800'
+                                                : 'bg-destructive/5 border-destructive/20'
+                                        }`}
+                                    >
+                                        <div className="flex items-start gap-2">
+                                            {r.isCorrect ? (
+                                                <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
+                                            ) : (
+                                                <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                                            )}
+                                            <div>
+                                                <div className="font-medium text-foreground">
+                                                    <RichText text={r.question} />
                                                 </div>
-                                            ))}
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    {!r.isCorrect && <>
+                                                        You chose{' '}
+                                                        <span className="text-destructive">
+                                                            {assessment.questions[i]?.options[r.chosen] ?? 'No answer'}
+                                                        </span>
+                                                        {' · '}
+                                                    </>}
+                                                    Correct answer{' '}
+                                                    <span className="text-green-700 dark:text-green-400">
+                                                        {assessment.questions[i]?.options[r.correct]}
+                                                    </span>
+                                                </p>
+                                                {r.explanation && (
+                                                    <div className="text-xs text-muted-foreground mt-1 italic">
+                                                        <RichText text={r.explanation} />
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
                         )}
 
@@ -434,13 +417,13 @@ function AssessmentList({
 
     return (
         <div className="space-y-6">
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-                <h1 className="text-2xl sm:text-3xl font-bold text-foreground flex items-center gap-2">
-                    <Brain className="h-7 w-7 text-primary" /> Skill Assessments
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="workspace-banner p-6 sm:p-8">
+                <h1 className="flex items-center gap-3 text-3xl font-semibold sm:text-4xl">
+                    <Brain className="size-7 shrink-0 text-indigo-200" /> Skill assessments
                 </h1>
-                <p className="text-muted-foreground mt-1 text-sm">
+                <p className="mt-2 text-sm text-indigo-100/85">
                     Complete assessments to unlock the next phase of your{' '}
-                    <span className="text-primary font-medium">{targetRole}</span> roadmap.
+                    <span className="font-medium text-white">{targetRole}</span> roadmap.
                 </p>
             </motion.div>
 

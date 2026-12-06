@@ -247,25 +247,22 @@ export default function InterviewHistoryPage() {
                                     <tbody>
                                         {sessions.map((session, i) => {
                                             const verdict = getVerdictFromScore(session.totalScore, session.status);
-                                            const canOpenSummary = session.status === 'completed';
+                                            const completed = session.status === 'completed';
+                                            const summaryUrl = `/user/interview/summary?session_id=${session.id}${completed ? '' : '&review=1'}`;
                                             return (
                                                 <motion.tr
                                                     key={session.id}
                                                     initial={{ opacity: 0, y: 10 }}
                                                     animate={{ opacity: 1, y: 0 }}
                                                     transition={{ delay: i * 0.05 }}
-                                                    className={`border-b border-border last:border-0 transition-colors ${
-                                                        canOpenSummary ? 'hover:bg-muted/30 cursor-pointer group' : ''
-                                                    }`}
-                                                    onClick={() => {
-                                                        if (canOpenSummary) {
-                                                            router.push(`/user/interview/summary?session_id=${session.id}`);
-                                                        }
-                                                    }}
+                                                    className="border-b border-border last:border-0 transition-colors hover:bg-muted/30 cursor-pointer"
+                                                    onClick={() => router.push(summaryUrl)}
                                                 >
                                                     <td className="p-3">
                                                         <div>
-                                                            <p className="text-sm font-medium text-foreground">{session.role}</p>
+                                                            <Link href={summaryUrl} onClick={event => event.stopPropagation()} className="text-sm font-medium text-foreground hover:underline">
+                                                                {session.role}
+                                                            </Link>
                                                             <p className="text-xs text-muted-foreground capitalize">{session.mode}</p>
                                                         </div>
                                                     </td>
@@ -286,7 +283,7 @@ export default function InterviewHistoryPage() {
                                                     </td>
                                                     <td className="p-3">
                                                         <span className={`font-semibold ${getScoreColor(session.totalScore)}`}>
-                                                            {getScoreDisplay(session.totalScore)}/100
+                                                            {session.totalScore === null ? '—' : `${getScoreDisplay(session.totalScore)}/100`}
                                                         </span>
                                                     </td>
                                                     <td className="p-3 text-sm text-muted-foreground">

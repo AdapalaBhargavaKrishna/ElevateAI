@@ -1,125 +1,162 @@
-// Environment variables needed:
-// NEXT_PUBLIC_AI_URL=http://localhost:8000   # FastAPI base URL
-// NEXT_PUBLIC_INTERNAL_KEY=your_internal_key_here  # must match INTERNAL_API_KEY in FastAPI .env
-
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { motion } from "framer-motion";
-import { Send, Sparkles, Plus, Bot, User } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { ArrowUp, ArrowUpRight, BookOpen, Bot, BriefcaseBusiness, Copy, FileText, History, MessageSquare, Mic, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import toast from 'react-hot-toast';
-import { getAnalyticsReport } from '@/app/lib/dashboard.api';
 import { api } from '@/app/lib/axios';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-const Input = ({ className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement>) => {
-    return (
-        <input
-            className={`flex h-12 w-full rounded-full border border-border bg-background px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50 transition-all ${className}`}
-            {...props}
-        />
-    );
-};
-
-const PageHeader = ({ title, description }: { title: string; description: string }) => {
-    return (
-        <div>
-            <h1 className="text-xl font-semibold text-foreground flex items-center gap-2">
-                <Bot className="h-5 w-5 text-primary" />
-                {title}
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">{description}</p>
-        </div>
-    );
-};
-
 const suggestions = [
-    "How should I prepare for a system design interview?",
-    "What skills are most in-demand for full-stack roles?",
-    "Help me improve my resume summary",
-    "Create a 30-day interview prep plan",
+    { title: 'Prepare for an interview', prompt: 'How should I prepare for a system design interview?', icon: Mic },
+    { title: 'Explore career skills', prompt: 'What skills are most in-demand for full-stack roles?', icon: BriefcaseBusiness },
+    { title: 'Improve my resume', prompt: 'Help me improve my resume summary', icon: FileText },
+    { title: 'Build a practice plan', prompt: 'Create a 30-day interview prep plan', icon: BookOpen },
 ];
 
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type ChatSession = { id: string; title: string; updatedAt: string };
+
+function rememberSession(id: string | null) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('chat', id);
+    else url.searchParams.delete('chat');
+    window.history.replaceState(null, '', url);
+}
+
+async function loadTranscript(id: string, signal?: AbortSignal): Promise<ChatMessage[]> {
+    const { data } = await api.get<{ messages: ChatMessage[] }>('/chat/history', {
+        params: { session_id: id }, signal,
+    });
+    return data.messages;
+}
+
 export default function AssistantPage() {
-    const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [input, setInput] = useState('');
     const [isStreaming, setIsStreaming] = useState(false);
-    const [sessionId] = useState<string>(() => crypto.randomUUID());
-    const [userContext, setUserContext] = useState<object | null>(null);
-    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [isOpeningChat, setIsOpeningChat] = useState(true);
+    const [historyOpen, setHistoryOpen] = useState(false);
+    const [sessions, setSessions] = useState<ChatSession[] | null>(null);
+    const [historyError, setHistoryError] = useState('');
+    const [historyAttempt, setHistoryAttempt] = useState(0);
+    const conversationEnd = useRef<HTMLDivElement>(null);
+    const followConversation = useRef(true);
+    const composerRef = useRef<HTMLTextAreaElement>(null);
+    const reduceMotion = useReducedMotion();
+    const hasConversation = messages.some(message => message.role === 'user');
 
     // Auto-scroll
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages]);
+        if (hasConversation && followConversation.current) {
+            conversationEnd.current?.scrollIntoView({ block: 'end' });
+        }
+    }, [hasConversation, messages]);
 
-    // On mount: load user context + chat history
     useEffect(() => {
-        const init = async () => {
-            try {
-                const data = await getAnalyticsReport();
-                const ctx = {
-                    fullName: data.fullName,
-                    avgInterviewScore: data.avgInterviewScore,
-                    roadmapProgress: data.roadmapProgress,
-                    skills: [],
-                    careerGoal: '',
-                };
-                setUserContext(ctx);
-                const greeting = {
-                    role: 'assistant',
-                    content: `Hi ${data.fullName.split(' ')[0]}! I'm your AI Career Assistant. How can I help you accelerate your career today?`,
-                };
-                try {
-                    const histRes = await api.get(`/chat/history?session_id=${sessionId}`);
-                    const history = histRes.data?.messages ?? [];
-                    setMessages(history.length > 0 ? history : [greeting]);
-                } catch {
-                    setMessages([greeting]);
-                }
-            } catch {
-                setMessages([{
-                    role: 'assistant',
-                    content: "Hi! I'm your AI Career Assistant. How can I help you today?",
-                }]);
+        function trackScroll() {
+            const root = document.documentElement;
+            followConversation.current = root.scrollHeight - window.scrollY - window.innerHeight < 100;
+        }
+        window.addEventListener('scroll', trackScroll, { passive: true });
+        return () => window.removeEventListener('scroll', trackScroll);
+    }, []);
+
+    useEffect(() => {
+        const id = new URLSearchParams(window.location.search).get('chat');
+        if (!id) { setIsOpeningChat(false); return; }
+        const controller = new AbortController();
+        loadTranscript(id, controller.signal).then(transcript => {
+            if (controller.signal.aborted) return;
+            if (transcript.length) {
+                setSessionId(id);
+                setMessages(transcript);
+            } else {
+                rememberSession(null);
+                toast.error('That saved chat is unavailable.');
             }
-        };
-        init();
-    }, [sessionId]);
+        }).catch(() => {
+            if (!controller.signal.aborted) toast.error('Could not restore this chat. Try opening it from History.');
+        }).finally(() => {
+            if (!controller.signal.aborted) setIsOpeningChat(false);
+        });
+        return () => controller.abort();
+    }, []);
+
+    useEffect(() => {
+        if (!historyOpen) return;
+        const controller = new AbortController();
+        api.get<{ sessions: ChatSession[] }>('/chat/sessions', { signal: controller.signal })
+            .then(({ data }) => { if (!controller.signal.aborted) setSessions(data.sessions); })
+            .catch(() => { if (!controller.signal.aborted) setHistoryError('Could not load your saved chats.'); });
+        return () => controller.abort();
+    }, [historyOpen, historyAttempt]);
+
+    async function openChat(id: string) {
+        if (isStreaming || isOpeningChat) return;
+        setIsOpeningChat(true);
+        setHistoryError('');
+        try {
+            const transcript = await loadTranscript(id);
+            if (!transcript.length) throw new Error('Saved chat unavailable');
+            followConversation.current = true;
+            setSessionId(id);
+            setMessages(transcript);
+            setInput('');
+            rememberSession(id);
+            setHistoryOpen(false);
+        } catch {
+            toast.error('Could not open this saved chat.');
+        } finally {
+            setIsOpeningChat(false);
+        }
+    }
+
+    function newChat() {
+        setSessionId(null);
+        setMessages([]);
+        setInput('');
+        rememberSession(null);
+        window.scrollTo(0, 0);
+        composerRef.current?.focus({ preventScroll: true });
+    }
 
     const sendMessage = async (text: string) => {
-        if (!text.trim() || isStreaming) return;
-        const userMsg = { role: 'user', content: text };
+        if (!text.trim() || isStreaming || isOpeningChat) return;
+        const userMsg: ChatMessage = { role: 'user', content: text.trim() };
+        const activeId = sessionId ?? crypto.randomUUID();
+        setIsStreaming(true);
+        try {
+            await api.post('/chat/save', { session_id: activeId, ...userMsg });
+        } catch {
+            toast.error('Could not save your message. Try sending it again.');
+            setIsStreaming(false);
+            return;
+        }
+        setSessionId(activeId);
+        rememberSession(activeId);
+        followConversation.current = true;
         setMessages(prev => [...prev, userMsg]);
         setInput('');
-        setIsStreaming(true);
-
-        // Save user message (fire and forget)
-        api.post('/chat/save', { session_id: sessionId, role: 'user', content: text }).catch(() => { });
-
         // Add empty assistant bubble
         setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
 
         try {
-            const AI_URL = process.env.NEXT_PUBLIC_AI_URL;
-            const INTERNAL_KEY = process.env.NEXT_PUBLIC_INTERNAL_KEY ?? '';
-            const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') ?? '' : '';
-            const userId = typeof window !== 'undefined' ? localStorage.getItem('user_id') ?? '' : '';
-
-            const response = await fetch(`${AI_URL}/chat/stream`, {
+            const token = localStorage.getItem('access_token');
+            const response = await fetch(`${api.defaults.baseURL ?? ''}/chat/stream`, {
                 method: 'POST',
+                credentials: 'include',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`,
-                    'X-User-Id': userId,
-                    'X-Internal-Key': INTERNAL_KEY,
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
                 },
-                body: JSON.stringify({
-                    messages: [...messages, userMsg].slice(-20),
-                    userContext,
-                }),
+                body: JSON.stringify({ messages: [...messages, userMsg].slice(-20).map(message => ({
+                    ...message, content: message.content.slice(0, 8000),
+                })) }),
             });
 
             if (!response.ok) throw new Error('Stream failed');
@@ -127,29 +164,33 @@ export default function AssistantPage() {
             const reader = response.body!.getReader();
             const decoder = new TextDecoder();
             let assistantContent = '';
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                const lines = decoder.decode(value, { stream: true }).split('\n');
-                for (const line of lines) {
-                    if (!line.startsWith('data: ')) continue;
-                    const tokenText = line.slice(6);
-                    if (tokenText.trim() === '[DONE]') {
-                        reader.cancel();
-                        break;
+            let pending = '';
+            let completed = false;
+            try {
+                while (!completed) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    pending += decoder.decode(value, { stream: true });
+                    const frames = pending.split('\n\n');
+                    pending = frames.pop() ?? '';
+                    for (const frame of frames) {
+                        if (frame.startsWith('event: error')) throw new Error('Stream failed');
+                        if (frame === 'data: [DONE]') {
+                            completed = true;
+                            break;
+                        }
+                        if (!frame.startsWith('data: ')) continue;
+                        assistantContent += JSON.parse(frame.slice(6));
+                        setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', content: assistantContent }]);
                     }
-                    assistantContent += tokenText;
-                    setMessages(prev => {
-                        const updated = [...prev];
-                        updated[updated.length - 1] = { role: 'assistant', content: assistantContent };
-                        return updated;
-                    });
                 }
+            } finally {
+                await reader.cancel().catch(() => {});
             }
+            if (!completed || !assistantContent) throw new Error('Incomplete stream');
 
-            // Save assistant message (fire and forget)
-            api.post('/chat/save', { session_id: sessionId, role: 'assistant', content: assistantContent }).catch(() => { });
+            await api.post('/chat/save', { session_id: activeId, role: 'assistant', content: assistantContent })
+                .catch(() => toast.error('The reply is visible here, but could not be saved to history.'));
         } catch {
             toast.error('Failed to get a response. Please try again.');
             setMessages(prev => prev.slice(0, -1));
@@ -159,138 +200,111 @@ export default function AssistantPage() {
     };
 
     return (
-        <div className="h-[calc(100vh-0rem)] md:h-[calc(100vh-4rem)] w-full flex max-w-7xl mx-auto flex-col">
-            <div className="flex-1 flex flex-col bg-background overflow-hidden">
-                {/* Header */}
-                <div className="p-4 md:px-6 md:py-4 border-b border-border flex items-center justify-between bg- z-10 shrink-0">
-                    <PageHeader title="AI Career Assistant" description="Powered by advanced language models" />
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.location.reload()}
-                        className="text-xs h-8 flex items-center gap-2 rounded-full"
-                    >
-                        <Plus className="h-3.5 w-3.5" /> New chat
-                    </Button>
-                </div>
+        <div className="mx-auto flex min-h-[calc(100dvh-6rem)] w-full max-w-4xl flex-col px-3 sm:min-h-[calc(100dvh-7rem)] sm:px-5 lg:min-h-[calc(100dvh-8rem)]">
+            <header className="flex items-center justify-end gap-2 py-2">
+                <Sheet open={historyOpen} onOpenChange={open => {
+                    if (open) { setHistoryError(''); setSessions(null); }
+                    setHistoryOpen(open);
+                }}>
+                    <SheetTrigger asChild>
+                        <Button variant="outline" size="sm"><History /> History</Button>
+                    </SheetTrigger>
+                    <SheetContent side="right" className="elevate-workspace feature-workspace w-[min(26rem,95vw)] gap-0 bg-card text-foreground">
+                        <SheetHeader className="border-b pr-12">
+                            <SheetTitle>Chat history</SheetTitle>
+                            <SheetDescription>Open a saved conversation to continue it.</SheetDescription>
+                        </SheetHeader>
+                        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4" aria-busy={!sessions && !historyError}>
+                            {historyError ? <div className="space-y-2">
+                                <p role="alert" className="text-sm text-muted-foreground">{historyError}</p>
+                                <Button variant="outline" size="sm" onClick={() => { setHistoryError(''); setHistoryAttempt(attempt => attempt + 1); }}>Retry</Button>
+                            </div> : !sessions ? <p role="status" className="text-sm text-muted-foreground">Loading chats…</p>
+                                : sessions.length === 0 ? <p className="text-sm text-muted-foreground">No saved chats yet.</p>
+                                : sessions.map(session => (
+                                    <button key={session.id} type="button" disabled={isStreaming || isOpeningChat}
+                                        aria-current={session.id === sessionId ? 'true' : undefined}
+                                        onClick={() => void openChat(session.id)}
+                                        className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:border-primary/45 disabled:opacity-60 ${session.id === sessionId ? 'bg-accent' : 'bg-background'}`}>
+                                        <MessageSquare className="mt-0.5 size-4 shrink-0 text-primary" />
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-sm font-medium">{session.title}</span>
+                                            <span className="mt-1 block text-xs text-muted-foreground">{new Date(session.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+                                        </span>
+                                    </button>
+                                ))}
+                        </div>
+                    </SheetContent>
+                </Sheet>
+                <Button variant="ghost" size="sm" disabled={isStreaming || isOpeningChat} onClick={newChat}>
+                    <Plus /> New chat
+                </Button>
+            </header>
 
-                {/* Messages Area */}
-                <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scrollbar-thin bg-background/50">
-                    {messages.map((msg, i) => (
-                        <motion.div
-                            key={i}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.3 }}
-                            className={`flex w-full ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                        >
-                            <div className={`flex max-w-[90%] md:max-w-[80%] gap-3 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
-                                {/* Avatar */}
-                                <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 mt-1 ${msg.role === "user"
-                                    ? "bg-primary text-primary-foreground"
-                                    : "bg-primary/10 text-primary border border-primary/20"
-                                    }`}>
-                                    {msg.role === "user" ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-                                </div>
-
-                                {/* Message Bubble */}
-                                <div className={`px-5 py-3.5 rounded-2xl text-sm ${msg.role === "user"
-                                    ? "bg-primary text-primary-foreground rounded-tr-sm"
-                                    : "bg-card border border-border shadow-sm text-foreground rounded-tl-sm"
-                                    }`}>
-                                    {msg.role === "assistant" ? (
-                                        <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:bg-muted prose-pre:border prose-pre:border-border">
-                                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                                {msg.content}
-                                            </ReactMarkdown>
-                                        </div>
-                                    ) : (
-                                        <div className="whitespace-pre-wrap">{msg.content}</div>
-                                    )}
-                                </div>
-                            </div>
-                        </motion.div>
-                    ))}
-
-                    {/* Streaming Indicator */}
-                    {isStreaming && messages.at(-1)?.content === '' && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="flex justify-start w-full"
-                        >
-                            <div className="flex max-w-[80%] gap-3 flex-row">
-                                <div className="h-8 w-8 rounded-full flex items-center justify-center shrink-0 mt-1 bg-primary/10 text-primary border border-primary/20">
-                                    <Bot className="h-4 w-4" />
-                                </div>
-                                <div className="bg-card border border-border shadow-sm px-5 py-3.5 rounded-2xl rounded-tl-sm flex gap-1 items-center h-[52px]">
-                                    {[0, 1, 2].map(i => (
-                                        <motion.div
-                                            key={i}
-                                            className="w-1.5 h-1.5 rounded-full bg-primary"
-                                            animate={{ opacity: [0.3, 1, 0.3], y: [0, -3, 0] }}
-                                            transition={{ repeat: Infinity, duration: 1.2, delay: i * 0.2 }}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        </motion.div>
-                    )}
-
-                    <div ref={messagesEndRef} className="h-1" />
-                </div>
-
-                {/* Input Area */}
-                <div className="p-4 md:p-6 shrink-0">
-                    {messages.length <= 2 && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.2 }}
-                            className="flex flex-wrap gap-2 mb-4 justify-center"
-                        >
-                            {suggestions.map((s) => (
-                                <button
-                                    key={s}
-                                    onClick={() => sendMessage(s)}
-                                    className="text-xs px-3 py-1.5 rounded-full bg-muted/50 border border-border text-muted-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-all"
-                                >
-                                    {s}
+            <div className="flex flex-1 flex-col py-4">
+                {isOpeningChat && !hasConversation ? (
+                    <p role="status" className="my-auto py-8 text-center text-sm text-muted-foreground">Opening conversation…</p>
+                ) : !hasConversation ? (
+                    <div className="mx-auto my-auto w-full max-w-2xl space-y-7 py-5 sm:py-10">
+                        <div className="text-center">
+                            <span className="mx-auto mb-5 grid size-12 place-items-center rounded-2xl bg-accent text-primary"><Sparkles className="size-5" /></span>
+                            <h1 className="text-3xl font-semibold leading-tight sm:text-5xl">What would you like to work on?</h1>
+                            <p className="mt-3 text-sm text-muted-foreground sm:text-base">Ask about your resume, interviews, or what to learn next.</p>
+                        </div>
+                        <div className="grid gap-x-6 sm:grid-cols-2">
+                            {suggestions.map(({ title, prompt, icon: Icon }) => (
+                                <button key={title} type="button" onClick={() => { setInput(prompt); composerRef.current?.focus(); }}
+                                    className="group flex w-full items-center gap-3 border-b px-2 py-3.5 text-left text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+                                    <Icon className="size-4 shrink-0 text-primary" /><span className="flex-1">{title}</span>
+                                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
                                 </button>
                             ))}
-                        </motion.div>
-                    )}
-
-                    <div className="flex gap-2 max-w-4xl mx-auto items-center">
-                        <Input
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter" && !e.shiftKey) {
-                                    e.preventDefault();
-                                    sendMessage(input);
-                                }
-                            }}
-                            placeholder="Message the AI Career Assistant..."
-                            className="flex-1 shadow-sm"
-                        />
-                        <Button
-                            onClick={() => sendMessage(input)}
-                            disabled={!input.trim() || isStreaming}
-                            className="h-12 w-12 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 shadow-sm transition-transform active:scale-95"
-                            size="icon"
-                        >
-                            <Send className="h-5 w-5" />
-                        </Button>
+                        </div>
                     </div>
-                    <div className="mt-3 text-center">
-                        <p className="text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-                            <Sparkles className="h-3 w-3 text-primary" />
-                            AI can make mistakes. Consider verifying important information.
-                        </p>
-                    </div>
-                </div>
+                ) : <div className="mx-auto w-full max-w-3xl space-y-7">
+                    <h1 className="sr-only">Career assistant conversation</h1>
+                    {messages.map((message, index) => {
+                        const fromUser = message.role === 'user';
+                        if (!fromUser && !message.content && !isStreaming) return null;
+                        return <motion.article key={index}
+                            initial={reduceMotion ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}
+                            className={`flex min-w-0 gap-2.5 sm:gap-3 ${fromUser ? 'flex-row-reverse' : ''}`}
+                            aria-label={fromUser ? 'Your message' : 'Assistant reply'}>
+                            {!fromUser && <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-primary"><Bot className="size-4" /></span>}
+                            <div className={`min-w-0 text-sm ${fromUser ? 'max-w-[90%] rounded-2xl bg-accent px-4 py-3 text-accent-foreground sm:max-w-[75%]' : 'flex-1 pt-1'}`}>
+                                {fromUser ? <p className="whitespace-pre-wrap break-words">{message.content}</p> : message.content ? <>
+                                    <div className="prose prose-sm dark:prose-invert max-w-none break-words prose-p:leading-relaxed prose-pre:bg-muted prose-pre:text-foreground [&_pre_code]:text-foreground">
+                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+                                    </div>
+                                    {(!isStreaming || index !== messages.length - 1) && <Button size="sm" variant="ghost" className="-ml-2 mt-1 text-muted-foreground" onClick={async () => {
+                                        try {
+                                            await navigator.clipboard.writeText(message.content);
+                                            toast.success('Response copied.');
+                                        } catch {
+                                            toast.error('Could not copy the response.');
+                                        }
+                                    }}><Copy /> Copy</Button>}
+                                </> : <p role="status" className="text-muted-foreground">Preparing a response…</p>}
+                            </div>
+                        </motion.article>;
+                    })}
+                    <div ref={conversationEnd} className="scroll-mb-24" />
+                </div>}
             </div>
+
+            <form className="sticky bottom-0 z-10 mt-auto bg-gradient-to-b from-transparent via-background to-background pb-3 pt-4 sm:pb-5" onSubmit={event => { event.preventDefault(); void sendMessage(input); }}>
+                <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border bg-card p-2 shadow-lg shadow-black/5 focus-within:border-primary/60">
+                    <textarea ref={composerRef} rows={1} maxLength={8000} value={input} onChange={event => setInput(event.target.value)}
+                        aria-label="Message the career assistant" placeholder="Ask about your career…"
+                        onKeyDown={event => {
+                            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                                event.preventDefault();
+                                void sendMessage(input);
+                            }
+                        }}
+                        className="min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-2.5 text-sm outline-none placeholder:text-muted-foreground" />
+                    <Button type="submit" size="icon" disabled={!input.trim() || isStreaming || isOpeningChat} aria-label="Send message"><ArrowUp /></Button>
+                </div>
+            </form>
         </div>
     );
 }

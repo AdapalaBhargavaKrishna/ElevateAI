@@ -1,406 +1,153 @@
 'use client';
 
-import { motion } from "framer-motion";
-import {
-  Mic, FileText, Map, TrendingUp, Zap, Brain,
-  ChevronRight, ArrowRight, Menu, X,
-  Users, Bot, Target, Clock,
-  MessageSquare, Bell, UserCog, Trophy, Activity, GitBranch,
-  Share2, Link2, Palette,
-} from "lucide-react";
-import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
-import { Sun, Moon } from "lucide-react";
-import { useRouter } from "next/navigation";
-import Image from "next/image";
+import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowRight, BriefcaseBusiness, ChevronDown, Code2, FileText, Map, MessageSquare, Mic, Moon, Sun } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTheme } from 'next-themes';
+import { Button } from '@/components/ui/button';
 
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+const features = [
+  { title: 'Resume analysis', description: 'Get a resume score, see what changed between versions, and check how well your experience matches a job description.', icon: FileText },
+  { title: 'Mock interviews', description: 'Practice role-specific questions, get feedback on your answers, and tackle adaptive follow-ups.', icon: Mic },
+  { title: 'Job matching', description: 'Find live listings ranked against your profile and see which of your skills match.', icon: BriefcaseBusiness },
+  { title: 'Learning roadmaps', description: 'Build a learning plan for your target role and check your progress with phase assessments.', icon: Map },
+  { title: 'Coding practice', description: 'Practice JavaScript and Python problems with test cases, hints, and feedback.', icon: Code2 },
+  { title: 'Career assistant', description: 'Ask for career advice grounded in your resume, interview feedback, and learning plan.', icon: MessageSquare },
+];
 
-import { coreFeatures } from "@/data/coreFeatures";
-import { advancedFeatures } from "@/data/advancedFeatures";
-import { steps } from "@/data/steps";
-import { faqs } from "@/data/faqs";
+const questions = [
+  { question: 'Can I practice for different roles?', answer: 'Yes. Choose a target role and experience level, then practice technical, HR, behavioral, system design, or coding questions.' },
+  { question: 'How are jobs recommended?', answer: 'ElevateAI filters live postings by location, work mode, and experience, then ranks them against your resume, profile, and interview strengths.' },
+  { question: 'Do I need a job description to analyze my resume?', answer: 'You can get resume feedback on its own. Add a job description to see how your resume matches that particular role.' },
+];
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" as const },
-  }),
-};
-
-const milestones = [
-  { value: "5", label: "Specialized AI Agents", icon: Bot },
-  { value: "24/7", label: "AI Availability", icon: Clock },
-  { value: "Real-time", label: "Analysis", icon: Zap },
+const previews = [
+  { id: 'resume', label: 'Resume', title: 'See what your resume communicates', action: 'Open Resume Analyzer', href: '/user/resume', icon: FileText,
+    rows: [{ label: 'Strong evidence', detail: 'Quantified the impact of a database migration.' }, { label: 'Opportunity', detail: 'Show how you tested and deployed your work.' }] },
+  { id: 'interview', label: 'Interview', title: 'Practice under realistic conditions', action: 'Open Interview Coach', href: '/user/interview', icon: Mic,
+    rows: [{ label: 'Practice question', detail: 'How would you handle retries in a payment service?' }, { label: 'Follow-up', detail: 'How would you prevent a retry from charging twice?' }] },
+  { id: 'jobs', label: 'Job matching', title: 'See what connects you to a role', action: 'Explore job recommendations', href: '/user/jobs', icon: BriefcaseBusiness,
+    rows: [{ label: 'Example role', detail: 'Backend Developer' }, { label: 'Skills in common', detail: 'Python, SQL, PostgreSQL' }] },
 ];
 
 export default function LandingPage() {
-  const router = useRouter();
-  const { theme, setTheme } = useTheme();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark');
-
-  // Custom Card component (you can also import from shadcn if you want)
-  const Card = ({ children, className = '', ...props }: React.PropsWithChildren<React.HTMLAttributes<HTMLDivElement>>) => (
-    <div className={`rounded-2xl border bg-card/50 backdrop-blur-sm text-card-foreground shadow-sm hover:shadow-md transition-all duration-300 ${className}`} {...props}>
-      {children}
-    </div>
-  );
-
-  const CardContent = ({ children, className = '', ...props }: React.PropsWithChildren<React.HTMLAttributes<HTMLDivElement>>) => (
-    <div className={`p-6 ${className}`} {...props}>
-      {children}
-    </div>
-  );
-
-  const navLinks = [
-    { href: "#features", label: "Features" },
-    { href: "#how-it-works", label: "How it Works" },
-    { href: "#faq", label: "FAQ" },
-  ];
+  const { resolvedTheme, setTheme } = useTheme();
+  const reducedMotion = useReducedMotion();
 
   return (
-    <TooltipProvider>
-      <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
-        <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-          ? 'bg-background/80 backdrop-blur-xl border-b border-border/50 py-2'
-          : 'bg-transparent py-4'
-          }`}>
-          <div className="max-w-7xl mx-auto flex items-center justify-between px-6">
-            <div className="flex items-center gap-2 cursor-pointer" onClick={() => router.push("/")}>
-              <Image src="/logo.png" alt="ElevateAI" width={100} height={30} className="h-8 w-auto object-contain" priority />
-            </div>
-
-            <div className="hidden md:flex items-center gap-1">
-              {navLinks.map((link) => (
-                <a key={link.href} href={link.href} className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors rounded-full hover:bg-accent/50">
-                  {link.label}
-                </a>
-              ))}
-            </div>
-
-            <div className="hidden md:flex items-center gap-3">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={toggleTheme} className="rounded-full">
-                    {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Toggle theme</p>
-                </TooltipContent>
-              </Tooltip>
-              
-              <Button variant="outline" onClick={() => router.push("/login")}>Log in</Button>
-              <Button onClick={() => router.push("/signup")}>Get Started</Button>
-            </div>
-
-            <div className="flex items-center gap-2 md:hidden">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={toggleTheme} className="rounded-full">
-                    {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Toggle theme</p>
-                </TooltipContent>
-              </Tooltip>
-              <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="rounded-full">
-                {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-              </Button>
-            </div>
+    <div className="elevate-workspace min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur">
+        <nav aria-label="Main navigation" className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-8">
+          <Link href="/" aria-label="ElevateAI home" className="shrink-0">
+            <Image src="/logo.png" alt="ElevateAI" width={110} height={34} className="h-8 w-auto invert dark:invert-0" priority />
+          </Link>
+          <div className="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex">
+            <a href="#features" className="hover:text-foreground">Features</a>
+            <Link href="/jobs" className="hover:text-foreground">Remote jobs</Link>
+            <a href="#faq" className="hover:text-foreground">FAQ</a>
           </div>
-
-          <motion.div
-            initial={false}
-            animate={mobileMenuOpen ? "open" : "closed"}
-            variants={{ open: { opacity: 1, height: "auto", marginTop: "1rem" }, closed: { opacity: 0, height: 0, marginTop: 0 } }}
-            transition={{ duration: 0.3 }}
-            className="md:hidden overflow-hidden bg-background/95 backdrop-blur-xl border-b border-border/50"
-          >
-            <div className="px-6 py-4 flex flex-col gap-2">
-              {navLinks.map((link) => (
-                <a key={link.href} href={link.href} onClick={() => setMobileMenuOpen(false)} className="px-4 py-3 text-base text-foreground hover:bg-accent/50 rounded-xl transition-colors">
-                  {link.label}
-                </a>
-              ))}
-              <div className="h-px bg-border/50 my-2" />
-              
-              <Button variant="outline" size="lg" className="w-full justify-center" onClick={() => router.push("/login")}>Log in</Button>
-              <Button size="lg" className="w-full justify-center" onClick={() => router.push("/signup")}>Get Started</Button>
-            </div>
-          </motion.div>
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Button variant="ghost" size="icon" aria-label="Toggle color theme" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+              <Moon className="dark:hidden" /><Sun className="hidden dark:block" />
+            </Button>
+            <Button asChild variant="ghost"><Link href="/login">Log in</Link></Button>
+            <Button asChild className="hidden sm:inline-flex"><Link href="/signup">Get started</Link></Button>
+          </div>
         </nav>
+      </header>
 
-        <section className="pt-36 pb-20 px-6 relative">
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-primary/5 blur-3xl" />
-            <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full bg-primary/5 blur-3xl" />
+      <main>
+        <section className="relative isolate overflow-hidden bg-[#071614] text-white">
+          <div aria-hidden="true" className="absolute inset-0 -z-10 lg:left-[30%]">
+            <Image src="/elevate-hero.png" alt="" fill priority sizes="(min-width: 1024px) 70vw, 100vw"
+              className="object-cover object-[58%_center] opacity-60 lg:opacity-100" />
+            <div className="absolute inset-0 bg-linear-to-r from-[#071614] via-[#071614]/65 to-transparent" />
+            <div className="absolute inset-0 bg-linear-to-t from-[#071614]/80 via-transparent to-transparent lg:from-transparent" />
           </div>
-          <div className="max-w-5xl mx-auto text-center relative z-10">
-            <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={0}
-              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary text-sm font-medium mb-8">
-              <Zap className="h-3.5 w-3.5" /> Introducing ElevateAI
-            </motion.div>
-            <motion.h1 initial="hidden" animate="visible" variants={fadeUp} custom={1}
-              className="text-4xl sm:text-5xl lg:text-7xl font-extrabold tracking-tight leading-[1.1] mb-6">
-              Ace Every Interview. <span className="text-primary">Land Your Dream Job.</span>
-            </motion.h1>
-            <motion.p initial="hidden" animate="visible" variants={fadeUp} custom={2}
-              className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
-              We&apos;re building the future of career preparation. Join and be among the first to experience AI-powered interview coaching.
-            </motion.p>
-            <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={3} className="flex flex-wrap items-center justify-center gap-4">
-              <Button size="lg" onClick={() => router.push("/signup")}>
-                Get Started <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-              <Button size="lg" variant="outline">Watch Demo</Button>
-            </motion.div>
-
-            <motion.div initial="hidden" animate="visible" variants={fadeUp} custom={4} className="flex flex-wrap items-center justify-center gap-8 mt-16">
-              {milestones.map((item, i) => (
-                <Tooltip key={i}>
-                  <TooltipTrigger asChild>
-                    <div className="flex items-center gap-3 cursor-help">
-                      <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                        <item.icon className="h-5 w-5 text-primary" />
-                      </div>
-                      <div className="text-left">
-                        <p className="text-xs text-muted-foreground">{item.label}</p>
-                        <p className="text-sm font-semibold text-foreground">{item.value}</p>
-                      </div>
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{item.label}: {item.value}</p>
-                  </TooltipContent>
-                </Tooltip>
-              ))}
-            </motion.div>
-          </div>
-        </section>
-
-        <section id="features" className="py-24 px-6 bg-muted/30">
-          <div className="max-w-7xl mx-auto">
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={0} className="text-center mb-16">
-              <span className="text-sm font-semibold text-primary uppercase tracking-wider">Core Features</span>
-              <h2 className="text-3xl sm:text-4xl font-bold mt-3 mb-4">Your Complete Career Ecosystem</h2>
-              <p className="text-muted-foreground max-w-xl mx-auto">Six integrated modules working together to accelerate your career journey.</p>
-            </motion.div>
-
-            <div className="flex flex-wrap justify-center gap-2 mb-12">
-              {coreFeatures.map((cat, idx) => (
-                <Button
-                  key={idx}
-                  variant={activeCategory === idx ? "default" : "secondary"}
-                  size="sm"
-                  onClick={() => setActiveCategory(idx)}
-                  className="rounded-full"
-                >
-                  {cat.category}
+          <div className="mx-auto flex min-h-[600px] max-w-7xl items-center px-5 py-24 sm:px-8 lg:min-h-[690px]">
+            <motion.div initial={reducedMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55 }}
+              className="max-w-2xl">
+              <h1 className="text-balance text-5xl font-semibold leading-[1.02] !tracking-[-0.06em] sm:text-7xl lg:text-[5.6rem]">
+                Prepare for your <span className="block text-[#a7edcf]">next role.</span>
+              </h1>
+              <p className="mt-6 max-w-md text-base leading-7 text-[#d0dfda] sm:text-lg">
+                Improve your resume, practice interviews, and find jobs that match your skills.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Button asChild size="lg" className="h-12 rounded-xl bg-[#a7edcf] px-5 text-[#10271f] hover:bg-[#c8f7e3]"><Link href="/signup">Get started <ArrowRight /></Link></Button>
+                <Button asChild size="lg" variant="outline" className="h-12 rounded-xl border-white/25 bg-[#071614]/50 px-5 text-white hover:bg-white/15 hover:text-white">
+                  <a href="#workspace-preview">Explore the workspace</a>
                 </Button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {coreFeatures[activeCategory].features.map((feature, i) => (
-                <motion.div key={i} initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={i}>
-                  <Card className="h-full hover:border-primary/30 hover:shadow-lg group">
-                    <CardContent className="p-6">
-                      <div className="flex items-start gap-4">
-                        <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                          <feature.icon className="h-6 w-6 text-primary" />
-                        </div>
-                        <div>
-                          <h3 className="font-semibold text-foreground text-lg mb-2">{feature.title}</h3>
-                          <p className="text-sm text-muted-foreground leading-relaxed">{feature.desc}</p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="advanced" className="py-24 px-6">
-          <div className="max-w-7xl mx-auto">
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={0} className="text-center mb-16">
-              <span className="text-sm font-semibold text-primary uppercase tracking-wider">Advanced Technology</span>
-              <h2 className="text-3xl sm:text-4xl font-bold mt-3 mb-4">Powered by Cutting-Edge AI</h2>
-              <p className="text-muted-foreground max-w-xl mx-auto">Multi-agent architecture with long-term memory and real-time analytics.</p>
-            </motion.div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {advancedFeatures.map((feature, i) => (
-                <motion.div key={i} initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={i}>
-                  <Card className="h-full hover:border-primary/30 group">
-                    <CardContent className="p-6">
-                      <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                        <feature.icon className="h-6 w-6 text-primary" />
-                      </div>
-                      <h3 className="font-semibold text-foreground text-lg mb-2">{feature.title}</h3>
-                      <p className="text-sm text-muted-foreground leading-relaxed">{feature.desc}</p>
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              ))}
-            </div>
-
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={8}
-              className="mt-16 p-8 rounded-3xl bg-card border border-border/50">
-              <h3 className="text-2xl font-bold text-center mb-8">Five Specialized AI Agents in Collaboration</h3>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                {[
-                  { name: "Interview Evaluation", icon: Mic },
-                  { name: "Resume Optimization", icon: FileText },
-                  { name: "Skill Gap Analysis", icon: Target },
-                  { name: "Career Strategy", icon: Map },
-                  { name: "HR Evaluation", icon: Users },
-                ].map((agent, i) => (
-                  <Tooltip key={i}>
-                    <TooltipTrigger asChild>
-                      <div className="text-center p-4 rounded-xl bg-primary/5 border border-primary/10 cursor-help">
-                        <agent.icon className="h-8 w-8 text-primary mx-auto mb-2" />
-                        <span className="text-xs font-medium">{agent.name}</span>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{agent.name} Agent</p>
-                    </TooltipContent>
-                  </Tooltip>
-                ))}
               </div>
-              <p className="text-center text-sm text-muted-foreground mt-4">Agents collaborate in real-time, sharing insights to provide unified career guidance</p>
             </motion.div>
           </div>
         </section>
 
-        <section id="how-it-works" className="py-24 px-6 bg-muted/30">
-          <div className="max-w-5xl mx-auto">
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={0} className="text-center mb-16">
-              <span className="text-sm font-semibold text-primary uppercase tracking-wider">How It Works</span>
-              <h2 className="text-3xl sm:text-4xl font-bold mt-3 mb-4">Four Steps to Your Dream Career</h2>
-            </motion.div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {steps.map((s, i) => (
-                <motion.div key={s.num} initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={i}
-                  className="flex gap-5 p-6 rounded-2xl bg-card border border-border/50 hover:border-primary/30 hover:shadow-lg transition-all duration-300 group">
-                  <span className="text-5xl font-black text-primary/30 shrink-0 group-hover:scale-110 transition-transform">{s.num}</span>
-                  <div>
-                    <h3 className="font-semibold text-foreground text-lg mb-1">{s.title}</h3>
-                    <p className="text-sm text-muted-foreground leading-relaxed">{s.desc}</p>
-                  </div>
-                </motion.div>
+        <section id="workspace-preview" className="mx-auto grid max-w-7xl scroll-mt-20 items-start gap-8 px-5 py-14 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:py-20">
+          <div>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Inside the workspace</h2>
+            <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">Explore sample feedback, an interview follow-up, or the skills behind a job match.</p>
+          </div>
+          <Tabs defaultValue="resume" className="min-w-0 gap-4">
+            <TabsList aria-label="Workspace examples" className="grid w-full grid-cols-3">
+              {previews.map(item => <TabsTrigger key={item.id} value={item.id} className="px-1 text-xs sm:text-sm">{item.label}</TabsTrigger>)}
+            </TabsList>
+            {previews.map(({ id, title, icon: Icon, rows, action, href }) => (
+              <TabsContent key={id} value={id} className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><Icon className="size-5" /></span>
+                  <h3 className="font-semibold">{title}</h3>
+                </div>
+                <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {rows.map(row => <div key={row.label} className="rounded-xl border bg-background p-4">
+                    <dt className="text-xs font-semibold text-primary">{row.label}</dt>
+                    <dd className="mt-2 text-sm leading-6 text-muted-foreground">{row.detail}</dd>
+                  </div>)}
+                </dl>
+                <Button asChild variant="ghost" className="mt-4 gap-2 text-primary"><Link href={href}>{action}<ArrowRight /></Link></Button>
+              </TabsContent>
+            ))}
+          </Tabs>
+        </section>
+
+        <section id="features" className="scroll-mt-20 border-y bg-card">
+          <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-20">
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Tools for your job search</h2>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {features.map(({ title, description, icon: Icon }) => (
+                <article key={title} className="rounded-2xl border bg-background p-5 sm:p-6">
+                  <span className="grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground"><Icon className="size-5" /></span>
+                  <h3 className="mt-4 text-base font-semibold">{title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
+                </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section id="faq" className="py-24 px-6">
-          <div className="max-w-3xl mx-auto">
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={0} className="text-center mb-16">
-              <span className="text-sm font-semibold text-primary uppercase tracking-wider">FAQ</span>
-              <h2 className="text-3xl sm:text-4xl font-bold mt-3 mb-4">Frequently Asked Questions</h2>
-            </motion.div>
-            <div className="space-y-4">
-              {faqs.map((f, i) => (
-                <motion.details key={i} initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp} custom={i}
-                  className="group rounded-xl border border-border/50 bg-card/50 backdrop-blur-sm overflow-hidden hover:border-primary/30 transition-colors">
-                  <summary className="flex items-center justify-between cursor-pointer p-5 text-sm font-medium text-foreground hover:text-primary transition-colors list-none">
-                    {f.q}
-                    <ChevronRight className="h-4 w-4 text-muted-foreground group-open:rotate-90 transition-transform" />
-                  </summary>
-                  <div className="px-5 pb-5 text-sm text-muted-foreground leading-relaxed">{f.a}</div>
-                </motion.details>
-              ))}
-            </div>
+        <section id="faq" className="mx-auto grid max-w-7xl scroll-mt-20 gap-6 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1.5fr] lg:py-20">
+          <h2 className="text-3xl font-semibold tracking-tight">Frequently asked questions</h2>
+          <div className="divide-y rounded-2xl border bg-card">
+            {questions.map(({ question, answer }) => (
+              <details key={question} className="group px-5 py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold">
+                  {question}<ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">{answer}</p>
+              </details>
+            ))}
           </div>
         </section>
+      </main>
 
-        <footer className="border-t border-border/50 py-12 px-6">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between gap-10">
-            <div className="max-w-sm">
-              <Image
-                src="/logo.png"
-                alt="ElevateAI"
-                width={120}
-                height={40}
-                className="h-7 w-auto object-contain mb-4"
-              />
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                ElevateAI is building the future of AI-powered career preparation —
-                helping students and professionals ace interviews with intelligent,
-                real-time feedback.
-              </p>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-foreground text-sm mb-4">Explore</h4>
-              <ul className="space-y-3">
-                <li>
-                  <a href="#features" className="text-sm text-muted-foreground hover:text-foreground transition">
-                    Features
-                  </a>
-                </li>
-                <li>
-                  <a href="#how-it-works" className="text-sm text-muted-foreground hover:text-foreground transition">
-                    How It Works
-                  </a>
-                </li>
-                <li>
-                  <a href="#faq" className="text-sm text-muted-foreground hover:text-foreground transition">
-                    FAQ
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-foreground text-sm mb-4">Stay Connected</h4>
-              <p className="text-sm text-muted-foreground mb-3">
-                Join and be part of the journey.
-              </p>
-              <Button
-                onClick={() => router.push("/signup")}
-                className="gradient-bg text-primary-foreground hover:opacity-90"
-              >
-                Get Access
-              </Button>
-            </div>
-          </div>
-
-          <div className="max-w-7xl mx-auto mt-12 pt-6 border-t border-border/50 text-center text-xs text-muted-foreground">
-            © {new Date().getFullYear()} ElevateAI. All rights reserved.
-          </div>
-          <a href="https://elevateai-t40q.onrender.com/health" target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-foreground transition">
-            ai servies
-          </a>
-          <a href="https://elevateai-apis.onrender.com/health" target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-foreground transition">
-            api servies
-          </a>
-          
-        </footer>
-      </div>
-    </TooltipProvider>
+      <footer className="border-t bg-card">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-sm sm:px-8">
+          <Link href="/" className="font-semibold">ElevateAI</Link>
+          <Link href="/jobs" className="text-muted-foreground hover:text-foreground">Browse remote jobs</Link>
+        </div>
+      </footer>
+    </div>
   );
 }

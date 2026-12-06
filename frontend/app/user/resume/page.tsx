@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from "framer-motion";
 import {
     Upload, FileText, CheckCircle2, AlertTriangle, XCircle, Sparkles, ArrowRight,
@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { resumeApi, ResumeAnalysis, ResumeHistoryItem } from "@/app/lib/resume.api";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -46,8 +47,116 @@ const ScoreBar = ({ label, score, max = 100 }: { label: string; score: number; m
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
+function ResumeChanges({ newest, previous }: { newest: ResumeHistoryItem; previous: ResumeHistoryItem }) {
+    const normalize = (skills: string[]) => new Set(skills.map(skill => skill.trim().toLowerCase()).filter(Boolean));
+    const before = normalize(previous.skills);
+    const after = normalize(newest.skills);
+    const added = [...after].filter(skill => !before.has(skill));
+    const removed = [...before].filter(skill => !after.has(skill));
+    const delta = (value: number) => value > 0 ? '+' + value : String(value);
+    return <div className="space-y-2 rounded-lg border p-3 text-sm">
+        {newest.overallScore !== null && previous.overallScore !== null &&
+            <p className="font-semibold">Resume score change · {delta(newest.overallScore - previous.overallScore)}</p>}
+        {Object.entries(newest.scoreBreakdown).map(([category, value]) => {
+            const prior = previous.scoreBreakdown[category]?.score;
+            if (typeof value?.score !== 'number' || typeof prior !== 'number') return null;
+            return <p className="capitalize" key={category}>{category.replaceAll('_', ' ')} · {prior} → {value.score}</p>;
+        })}
+        <p>Skills added · {added.join(', ') || 'None'}</p>
+        <p>Skills removed · {removed.join(', ') || 'None'}</p>
+    </div>;
+}
+
+function SavedFields({ value }: { value: unknown }) {
+    if (Array.isArray(value)) {
+        if (value.every(item => typeof item === 'string')) {
+            return <span className="break-words">{value.filter(Boolean).join(', ')}</span>;
+        }
+        return <ul className="grid gap-3 sm:grid-cols-2">{value.map((item, index) => (
+            <li key={index} className="min-w-0 rounded-lg border bg-background p-3.5"><SavedFields value={item} /></li>
+        ))}</ul>;
+    }
+    if (value && typeof value === 'object') {
+        return <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">{Object.entries(value)
+            .filter(([, field]) => field != null && field !== '' && (!Array.isArray(field) || field.length > 0))
+            .map(([key, field]) => <div key={key} className={typeof field === 'object' ? 'min-w-0 sm:col-span-2' : 'min-w-0'}>
+                <dt className="text-xs font-medium text-muted-foreground">{key.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase())}</dt>
+                <dd className="mt-1 text-foreground"><SavedFields value={field} /></dd>
+            </div>)}</dl>;
+    }
+    return value == null ? null : <span className="whitespace-pre-wrap break-words">{String(value)}</span>;
+}
+
+function SavedAnalysisDetails({ parsed, skills, ats }: {
+    parsed: ResumeAnalysis['parsed_resume'];
+    skills: ResumeAnalysis['skills_analysis'];
+    ats?: Record<string, unknown>;
+}) {
+    const sections = [
+        { title: 'Experience', value: parsed.experience },
+        { title: 'Projects', value: parsed.projects },
+        { title: 'Education', value: parsed.education },
+        { title: 'Certifications', value: parsed.certifications },
+        { title: 'Languages', value: parsed.languages },
+        { title: 'Achievements', value: parsed.achievements },
+        { title: 'Coding profiles', value: parsed.coding_profiles },
+    ];
+
+    return <Card>
+        <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+                <FileText className="size-4 text-primary" /> Saved analysis details
+            </CardTitle>
+        </CardHeader>
+        <CardContent>
+            <Tabs defaultValue="resume" className="gap-4">
+                <TabsList className={`grid h-auto w-full ${ats ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                    <TabsTrigger value="resume">Resume</TabsTrigger>
+                    <TabsTrigger value="skills">Skills</TabsTrigger>
+                    {ats && <TabsTrigger value="ats">ATS</TabsTrigger>}
+                </TabsList>
+                <TabsContent value="resume" className="space-y-3 text-sm">
+                    <section className="space-y-3 rounded-xl border bg-muted/30 p-4">
+                        <h3 className="flex items-center gap-2 font-semibold"><User className="size-4 text-primary" /> Profile</h3>
+                        <SavedFields value={{ name: parsed.name, email: parsed.email, phone: parsed.phone, location: parsed.location }} />
+                        {parsed.summary && <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">{parsed.summary}</p>}
+                        {!(parsed.name || parsed.email || parsed.phone || parsed.location || parsed.summary) &&
+                            <p className="text-muted-foreground">No profile details were saved.</p>}
+                    </section>
+                    {sections.filter(section => section.value?.length).map(({ title, value }) => (
+                        <section key={title} className="space-y-3 rounded-xl border bg-muted/30 p-4">
+                            <h3 className="font-semibold">{title}</h3>
+                            <SavedFields value={value} />
+                        </section>
+                    ))}
+                </TabsContent>
+                <TabsContent value="skills" className="space-y-3 text-sm">
+                    {Boolean(parsed.skills?.length) && <section className="space-y-2 rounded-xl border bg-muted/30 p-4">
+                        <h3 className="flex items-center gap-2 font-semibold"><Code className="size-4 text-primary" /> Skills found</h3>
+                        <SavedFields value={parsed.skills} />
+                    </section>}
+                    <section className="space-y-3 rounded-xl border bg-muted/30 p-4">
+                        <h3 className="font-semibold">Skills analysis</h3>
+                        {Object.keys(skills).length > 0 ? <SavedFields value={skills} /> :
+                            <p className="text-muted-foreground">No skills analysis was saved.</p>}
+                    </section>
+                </TabsContent>
+                {ats && <TabsContent value="ats" className="space-y-3 text-sm">
+                    {Object.entries(ats).filter(([, value]) => value != null).map(([key, value]) => (
+                        <section key={key} className="space-y-2 rounded-xl border bg-muted/30 p-4">
+                            <h3 className="font-semibold capitalize">{key.replaceAll('_', ' ')}</h3>
+                            <SavedFields value={value} />
+                        </section>
+                    ))}
+                </TabsContent>}
+            </Tabs>
+        </CardContent>
+    </Card>;
+}
+
 export default function ResumeAnalyzerPage() {
     const [file, setFile] = useState<File | null>(null);
+    const [draggingFile, setDraggingFile] = useState(false);
     const [targetRole, setTargetRole] = useState('');
     const [jobDescription, setJobDescription] = useState('');
     const [loading, setLoading] = useState(false);
@@ -55,23 +164,57 @@ export default function ResumeAnalyzerPage() {
     const [error, setError] = useState<string | null>(null);
     const [history, setHistory] = useState<ResumeHistoryItem[]>([]);
     const [historyLoading, setHistoryLoading] = useState(false);
+    const [openingHistoryId, setOpeningHistoryId] = useState<string | null>(null);
+    const [historyError, setHistoryError] = useState<string | null>(null);
+    const [savedResume, setSavedResume] = useState<{ fileName: string | null; createdAt: string } | null>(null);
+    const savedTitle = useRef<HTMLHeadingElement>(null);
     const [showHistory, setShowHistory] = useState(false);
+    const [compareTo, setCompareTo] = useState('');
+    const newest = history[0];
+    const previous = history.find(item => item.id === compareTo) ?? history[1];
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files?.[0]) setFile(e.target.files[0]);
+    useEffect(() => {
+        if (savedResume) savedTitle.current?.focus();
+    }, [savedResume]);
+
+    const openSavedResume = async (id: string) => {
+        if (loading || openingHistoryId) return;
+        setOpeningHistoryId(id);
+        setHistoryError(null);
+        try {
+            const { fileName, createdAt, ...analysis } = await resumeApi.getDetail(id);
+            setResult(analysis);
+            setSavedResume({ fileName, createdAt });
+        } catch {
+            setHistoryError('Could not load this resume analysis. Select it again to retry.');
+        } finally {
+            setOpeningHistoryId(null);
+        }
+    };
+
+    const selectResumeFile = (next: File | undefined) => {
+        if (!next) return;
+        if (!/\.(pdf|docx)$/i.test(next.name) || next.size > 10 * 1024 * 1024) {
+            setError('Choose a PDF or DOCX file up to 10 MB.');
+            return;
+        }
+        setError(null);
+        setFile(next);
     };
 
     const handleSubmit = async () => {
-        if (!file || !targetRole.trim()) return;
+        if (!file || !targetRole.trim() || openingHistoryId) return;
         setLoading(true);
         setError(null);
         setResult(null);
+        setSavedResume(null);
         try {
             const data = await resumeApi.analyzeFile(file, {
                 targetRole: targetRole.trim(),
                 jobDescription: jobDescription.trim(),
             });
             setResult(data);
+            if (showHistory) await loadHistory();
         } catch (err: any) {
             setError(err?.response?.data?.message || "Analysis failed. Please try again.");
         } finally {
@@ -84,6 +227,7 @@ export default function ResumeAnalyzerPage() {
         setTargetRole('');
         setJobDescription('');
         setResult(null);
+        setSavedResume(null);
         setError(null);
     };
 
@@ -129,14 +273,14 @@ export default function ResumeAnalyzerPage() {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
 
                 {/* ── Header ── */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="workspace-banner flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
                     <div>
-                        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">AI Resume Analyzer</h1>
-                        <p className="text-sm text-muted-foreground mt-1">
-                            Score your resume, check ATS compatibility and get actionable feedback
+                        <h1 className="text-3xl font-semibold sm:text-4xl">Resume analyzer</h1>
+                        <p className="mt-2 text-sm text-indigo-100/85">
+                            Get feedback on your resume and see how it matches a specific role.
                         </p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={handleToggleHistory} className="gap-2 w-full sm:w-auto">
+                    <Button variant="outline" onClick={handleToggleHistory} className="w-fit border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
                         <Clock className="h-4 w-4" />
                         {showHistory ? "Hide History" : "Past Analyses"}
                     </Button>
@@ -169,23 +313,41 @@ export default function ResumeAnalyzerPage() {
                                         </p>
                                     ) : (
                                         <div className="space-y-2">
+                                            {newest && previous && <>
+                                                <label className="grid gap-2 rounded-lg border p-3 text-sm">
+                                                    Compare latest resume with
+                                                    <select className="rounded-md border bg-background p-2" value={previous.id} onChange={event => setCompareTo(event.target.value)}>
+                                                        {history.slice(1).map(item => <option key={item.id} value={item.id}>
+                                                            {item.fileName ?? 'Pasted resume'} · {new Date(item.createdAt).toLocaleString()}
+                                                        </option>)}
+                                                    </select>
+                                                </label>
+                                                <ResumeChanges newest={newest} previous={previous} />
+                                            </>}
+                                            {historyError && <p role="alert" className="text-sm text-destructive">{historyError}</p>}
                                             {history.map((item) => (
-                                                <div key={item.id} className="flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary/30 transition-all">
-                                                    <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                                                <button key={item.id} type="button"
+                                                    disabled={loading || openingHistoryId !== null}
+                                                    onClick={() => openSavedResume(item.id)}
+                                                    className="flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:border-primary/60 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-70">
+                                                    <span className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                                                         <FileText className="h-4 w-4 text-primary" />
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="text-sm font-medium truncate">{item.fileName ?? "Untitled"}</p>
-                                                        <p className="text-xs text-muted-foreground">{item.name ?? ""} · {new Date(item.createdAt).toLocaleDateString()}</p>
-                                                    </div>
-                                                    <div className="text-right shrink-0 space-y-0.5">
-                                                        <p className={`text-sm font-bold ${scoreColor(item.overallScore ?? 0)}`}>{item.overallScore ?? "—"}/100</p>
-                                                        <p className="text-xs text-muted-foreground">ATS: {item.atsScore ?? "—"}</p>
-                                                    </div>
+                                                    </span>
+                                                    <span className="flex-1 min-w-0">
+                                                        <span className="block text-sm font-medium truncate">{item.fileName ?? "Pasted resume"}</span>
+                                                        <span className="block text-xs text-muted-foreground">{[item.name, new Date(item.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}</span>
+                                                    </span>
+                                                    <span className="text-right shrink-0 space-y-0.5">
+                                                        <span className={`block text-sm font-bold ${scoreColor(item.overallScore ?? 0)}`}>{item.overallScore ?? "—"}/100</span>
+                                                        {item.atsScore !== null && <span className="block text-xs text-muted-foreground">ATS: {item.atsScore}</span>}
+                                                    </span>
                                                     {item.scoreGrade && (
                                                         <Badge variant="outline" className="text-xs shrink-0">{item.scoreGrade}</Badge>
                                                     )}
-                                                </div>
+                                                    {openingHistoryId === item.id
+                                                        ? <Loader2 aria-label="Loading analysis" className="h-4 w-4 shrink-0 animate-spin" />
+                                                        : <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                                                </button>
                                             ))}
                                         </div>
                                     )}
@@ -206,16 +368,17 @@ export default function ResumeAnalyzerPage() {
                                 Upload your resume and tell us your target role. Job description is optional but improves ATS scoring.
                             </CardDescription>
                         </CardHeader>
-                        <CardContent className="space-y-5">
+                        <CardContent className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
 
                             {/* Target role — required */}
                             <div className="space-y-2">
-                                <label className="text-sm font-medium flex items-center gap-1.5">
+                                <label htmlFor="resume-target-role" className="text-sm font-medium flex items-center gap-1.5">
                                     <Briefcase className="h-4 w-4 text-primary" />
                                     Target Role
                                     <span className="text-destructive text-xs">*</span>
                                 </label>
                                 <Input
+                                    id="resume-target-role"
                                     value={targetRole}
                                     onChange={e => setTargetRole(e.target.value)}
                                     placeholder="e.g. Senior Full-Stack Developer, Backend Engineer…"
@@ -224,13 +387,14 @@ export default function ResumeAnalyzerPage() {
                             </div>
 
                             {/* Job description — optional */}
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium flex items-center gap-1.5">
+                            <div className="space-y-2 lg:col-start-1">
+                                <label htmlFor="resume-job-description" className="text-sm font-medium flex items-center gap-1.5">
                                     <FileCode className="h-4 w-4 text-primary" />
                                     Job Description
                                     <span className="text-xs text-muted-foreground font-normal">(Optional — paste for better ATS match)</span>
                                 </label>
                                 <Textarea
+                                    id="resume-job-description"
                                     value={jobDescription}
                                     onChange={e => setJobDescription(e.target.value)}
                                     placeholder="Paste the job description here to get role-specific ATS keyword analysis…"
@@ -239,18 +403,20 @@ export default function ResumeAnalyzerPage() {
                             </div>
 
                             {/* File upload */}
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium flex items-center gap-1.5">
+                            <div className="flex min-w-0 flex-col gap-2 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                                <label htmlFor="resume-upload" className="text-sm font-medium flex items-center gap-1.5">
                                     <FileText className="h-4 w-4 text-primary" />
                                     Resume File
                                     <span className="text-destructive text-xs">*</span>
                                 </label>
-                                <div className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors ${file ? "border-primary/40 bg-primary/3" : "border-border hover:border-primary/30"
-                                    }`}>
+                                <div className={`flex min-h-36 flex-1 flex-col justify-center rounded-xl border-2 border-dashed p-5 text-center transition-colors focus-within:border-primary ${file || draggingFile ? "border-primary/50 bg-accent" : "border-border bg-background hover:border-primary/40"}`}
+                                    onDragOver={event => { event.preventDefault(); setDraggingFile(true); }}
+                                    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFile(false); }}
+                                    onDrop={event => { event.preventDefault(); setDraggingFile(false); selectResumeFile(event.dataTransfer.files[0]); }}>
                                     <input
                                         type="file" accept=".pdf,.docx"
-                                        onChange={handleFileChange}
-                                        className="hidden" id="resume-upload"
+                                        onChange={event => { selectResumeFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }}
+                                        className="sr-only" id="resume-upload"
                                     />
                                     <label htmlFor="resume-upload" className="cursor-pointer block">
                                         {!file ? (
@@ -283,19 +449,19 @@ export default function ResumeAnalyzerPage() {
                             </div>
 
                             {error && (
-                                <div className="flex items-center gap-2 text-sm text-destructive p-3 rounded-lg border border-destructive/30 bg-destructive/5">
+                                <div role="alert" className="flex items-center gap-2 text-sm text-destructive p-3 rounded-lg border border-destructive/30 bg-destructive/5 lg:col-span-2">
                                     <XCircle className="h-4 w-4 shrink-0" /> {error}
                                 </div>
                             )}
 
-                            <div className="flex gap-2 pt-1">
-                                <Button variant="outline" onClick={clearForm} className="w-full sm:w-auto">
+                            <div className="flex justify-end gap-2 border-t pt-4 lg:col-span-2">
+                                <Button variant="outline" onClick={clearForm}>
                                     Clear
                                 </Button>
                                 <Button
                                     onClick={handleSubmit}
-                                    disabled={!file || !targetRole.trim() || loading}
-                                    className="flex-1 gap-2"
+                                    disabled={!file || !targetRole.trim() || loading || openingHistoryId !== null}
+                                    className="gap-2"
                                 >
                                     {loading ? (
                                         <><Loader2 className="h-4 w-4 animate-spin" /> Analyzing…</>
@@ -333,6 +499,12 @@ export default function ResumeAnalyzerPage() {
                     {/* ── Results displayed directly below upload ── */}
                     {result && (
                         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                            {savedResume && <div>
+                                <h2 ref={savedTitle} tabIndex={-1} className="scroll-mt-24 text-xl font-semibold focus:outline-none">
+                                    {savedResume.fileName ?? 'Saved resume analysis'}
+                                </h2>
+                                <p className="text-sm text-muted-foreground">Analyzed {new Date(savedResume.createdAt).toLocaleString()}</p>
+                            </div>}
 
                             {/* Score overview */}
                             <Card>
@@ -341,10 +513,10 @@ export default function ResumeAnalyzerPage() {
                                         {/* Circle score */}
                                         <div className="relative h-36 w-36 shrink-0">
                                             <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
-                                                <circle cx="50" cy="50" r="42" fill="none" stroke="hsl(var(--muted))" strokeWidth="8" strokeOpacity="0.4" />
+                                                <circle cx="50" cy="50" r="42" fill="none" stroke="var(--color-muted)" strokeWidth="8" strokeOpacity="0.4" />
                                                 <circle
                                                     cx="50" cy="50" r="42" fill="none"
-                                                    stroke="hsl(var(--primary))" strokeWidth="8" strokeLinecap="round"
+                                                    stroke="var(--color-primary)" strokeWidth="8" strokeLinecap="round"
                                                     strokeDasharray={`${overallScore * 2.64} 264`}
                                                 />
                                             </svg>
@@ -461,14 +633,16 @@ export default function ResumeAnalyzerPage() {
                                         </CardTitle>
                                     </CardHeader>
                                     <CardContent>
-                                        <div className="flex flex-wrap gap-1.5">
+                                        {savedResume ? <p className="break-words text-sm text-muted-foreground">
+                                            {(parsed.skills ?? []).filter(Boolean).join(', ') || 'No skills found.'}
+                                        </p> : <div className="flex flex-wrap gap-1.5">
                                             {(parsed.skills ?? []).slice(0, 20).map((s: string, i: number) => (
                                                 <Badge key={i} variant="secondary" className="text-xs">{s}</Badge>
                                             ))}
                                             {(parsed.skills ?? []).length > 20 && (
                                                 <Badge variant="outline" className="text-xs">+{(parsed.skills ?? []).length - 20} more</Badge>
                                             )}
-                                        </div>
+                                        </div>}
                                     </CardContent>
                                 </Card>
                             </div>
@@ -596,6 +770,13 @@ export default function ResumeAnalyzerPage() {
                                     </CardContent>
                                 </Card>
                             )}
+
+                            {savedResume && <SavedAnalysisDetails
+                                key={result.analysisId}
+                                parsed={parsed}
+                                skills={skillsAnalysis}
+                                ats={hasAtsScore && Object.keys(atsBreakdown).length > 0 ? atsBreakdown : undefined}
+                            />}
 
                             {/* Analyse another */}
                             <Button variant="outline" onClick={clearForm} className="w-full gap-2">

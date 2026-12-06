@@ -1,92 +1,58 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Moon, Sun, User, Menu } from 'lucide-react';
+import { ChevronRight, Grid2X2, Moon, Sun, User } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useSidebar } from '@/context/SidebarContext';
-import { api } from '../../app/lib/axios'
-import { useRouter } from "next/navigation";
+import { api } from '@/app/lib/axios';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import {
-    Sheet,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-} from '@/components/ui/sheet';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { WorkspaceNavigator } from './WorkspaceNavigator';
+import { workspaceLinks } from './AppSidebar';
 
 export function TopBar() {
-    const { theme, setTheme } = useTheme();
-    const { toggleMobile } = useSidebar();
+    const { resolvedTheme, setTheme } = useTheme();
+    const { navigationOpen, setNavigationOpen } = useSidebar();
     const router = useRouter();
+    const pathname = usePathname();
+    const pageName = workspaceLinks.find(({ to }) => pathname === to || pathname.startsWith(to + '/'))?.label ?? 'Workspace';
 
-
-    const handleLogout = async () => {
+    async function handleLogout() {
         try {
-            await api.post(
-                "/auth/logout",
-                {},
-                {
-                    withCredentials: true,
-                }
-            );
-            router.replace('/login')
-        } catch (err) {
-            console.error("Logout failed", err);
+            await api.post('/auth/logout');
+            router.replace('/login');
+        } catch (error) {
+            console.error('Logout failed', error);
         }
-    };
+    }
 
-    return (
-        <header className="h-16 border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-30">
-            <div className="h-full px-4 md:px-6 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    {/* Mobile Menu Button */}
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="md:hidden"
-                        onClick={toggleMobile}
-                    >
-                        <Menu className="h-5 w-5" />
-                    </Button>
-                </div>
-
-                <div className="flex items-center gap-2 md:gap-3">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                        className="text-muted-foreground hover:text-foreground"
-                    >
-                        {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-4 w-4" />}
-                    </Button>
-
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="relative h-8 w-8 rounded-full p-0">
-                                <Avatar className="h-8 w-8">
-                                    <AvatarFallback className="bg-primary/10 text-primary">
-                                        <User className="h-4 w-4" />
-                                    </AvatarFallback>
-                                </Avatar>
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
-                            <DropdownMenuItem onClick={handleLogout}>Log out</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
+    return <header className="sticky top-0 z-30 px-2 pb-1 pt-2 sm:px-4 sm:pt-3 lg:px-6">
+        <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-2xl border bg-card/95 px-2 shadow-sm backdrop-blur-md sm:gap-3 sm:px-3 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,24rem)_minmax(0,1fr)] dark:border-white/15 dark:bg-black">
+            <div className="flex min-w-0 items-center gap-2">
+                <Button variant="outline" size="icon" className="shrink-0 bg-muted md:hidden" onClick={() => setNavigationOpen(true)} aria-label="Open all tools" aria-expanded={navigationOpen}>
+                    <Grid2X2 />
+                </Button>
+                <Link href="/user/dashboard" className="hidden shrink-0 text-sm text-muted-foreground hover:text-foreground xl:inline">Workspace</Link>
+                <ChevronRight aria-hidden="true" className="hidden size-3 shrink-0 text-muted-foreground xl:block" />
+                <span className="truncate text-sm font-semibold">{pageName}</span>
             </div>
-        </header>
-    );
+            <WorkspaceNavigator />
+            <div className="flex items-center justify-end gap-0.5 sm:gap-1.5">
+                <Button variant="ghost" size="icon" aria-label="Toggle color theme" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+                    <Moon className="dark:hidden" /><Sun className="hidden dark:block" />
+                </Button>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="rounded-xl border bg-muted" aria-label="Account menu"><User /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="elevate-workspace w-44">
+                        <DropdownMenuItem asChild><Link href="/user/profile">Profile</Link></DropdownMenuItem>
+                        <DropdownMenuItem asChild><Link href="/user/settings">Settings</Link></DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleLogout}>Log out</DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+        </div>
+    </header>;
 }
