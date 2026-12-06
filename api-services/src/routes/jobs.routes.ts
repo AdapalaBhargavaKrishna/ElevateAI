@@ -5,6 +5,7 @@ import { getRoleFits } from "../services/job-role-fit";
 import { prisma } from "../utils/prisma";
 
 const router = Router();
+router.use(requireAuth);
 
 async function getJobProfile(userId: string) {
     const [profile, resume] = await Promise.all([
@@ -21,7 +22,7 @@ async function getJobProfile(userId: string) {
     return { profile, resume, skills };
 }
 
-router.get("/role-fits", requireAuth, async (req, res) => {
+router.get("/role-fits", async (req, res) => {
     const userId = (req as typeof req & { userId: string }).userId;
     try {
         const { skills } = await getJobProfile(userId);
@@ -31,15 +32,7 @@ router.get("/role-fits", requireAuth, async (req, res) => {
     }
 });
 
-router.get("/remote", async (_req, res) => {
-    try {
-        res.json(await aiSearchJobs("public", { mode: "remote" }));
-    } catch {
-        res.status(502).json({ message: "Remote jobs are temporarily unavailable." });
-    }
-});
-
-router.post("/search", requireAuth, async (req, res) => {
+router.post("/search", async (req, res) => {
     const userId = (req as typeof req & { userId: string }).userId;
     const { country = "", mode = "any", experience = "any", skillCoverage = true } = req.body ?? {};
     if (typeof country !== "string" || !["", "in", "us", "gb", "ca", "au", "de", "fr", "nl", "sg"].includes(country)
