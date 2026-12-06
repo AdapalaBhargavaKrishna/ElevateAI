@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { api } from '@/app/lib/axios';
-import { JobResults, type JobsResponse } from '@/app/jobs/job-results';
+import { JobResults, type JobsResponse } from './job-results';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowDown, ArrowUpRight, BriefcaseBusiness, Crosshair, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, BriefcaseBusiness, Crosshair, Search, SlidersHorizontal } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 
 const countries = { in: 'India', us: 'United States', gb: 'United Kingdom', ca: 'Canada',
@@ -61,9 +61,6 @@ export default function JobsPage() {
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-indigo-100/85 sm:text-base">Explore roles that fit your skills and find live listings ranked against your profile.</p>
             <div className="mt-6 flex flex-wrap gap-2">
                 <Button asChild className="bg-white text-indigo-950 hover:bg-indigo-100"><a href="#job-filters">Find listings <ArrowDown /></a></Button>
-                <Button asChild variant="outline" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
-                    <Link href="/jobs">Public remote jobs <ArrowUpRight /></Link>
-                </Button>
             </div>
         </header>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
