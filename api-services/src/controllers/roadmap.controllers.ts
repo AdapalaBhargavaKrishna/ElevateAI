@@ -456,7 +456,7 @@ export async function submitAssessment(req: Request, res: Response) {
         const passed = percentage >= 70;
 
         // Save attempt
-        await prisma.assessmentAttempt.create({
+        const attempt = await prisma.assessmentAttempt.create({
             data: {
                 assessmentId,
                 userId,
@@ -466,8 +466,6 @@ export async function submitAssessment(req: Request, res: Response) {
                 passed,
             },
         });
-        await refreshElevateScore(userId);
-
         // If passed, update phaseProgress to unlock next phase
         if (passed) {
             const roadmapData = JSON.parse(assessment.roadmap.roadmapData);
@@ -488,6 +486,7 @@ export async function submitAssessment(req: Request, res: Response) {
                 data: { phaseProgress: JSON.stringify(updated) },
             });
         }
+        await refreshElevateScore(userId, "assessment:" + attempt.id);
 
         return res.status(200).json({
             score,

@@ -2,7 +2,16 @@
 // Thin wrapper around the Python AI service (FastAPI)
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
-const INTERNAL_KEY = process.env.INTERNAL_KEY || "qwertyguess";
+const INTERNAL_KEY = process.env.INTERNAL_API_KEY || process.env.INTERNAL_KEY || "";
+
+export function aiStreamChat(userId: string, body: Record<string, unknown>, signal: AbortSignal) {
+    return fetch(`${AI_SERVICE_URL}/chat/stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-User-Id": userId, "X-Internal-Key": INTERNAL_KEY ?? "" },
+        body: JSON.stringify(body),
+        signal,
+    });
+}
 
 interface FastAPIRequestOptions {
     userId: string;
@@ -12,6 +21,10 @@ interface FastAPIRequestOptions {
 
 const DEFAULT_AI_TIMEOUT_MS = 60000;
 const DSA_AI_TIMEOUT_MS = 120000;
+
+export function aiSearchJobs(userId: string, body: Record<string, unknown>) {
+    return postToAI<unknown>({ userId, path: "/jobs/search", body }, 15000);
+}
 const START_INTERVIEW_TIMEOUT_MS = 90000;
 const ROADMAP_AI_TIMEOUT_MS = 180000;
 const AI_RETRY_DELAYS_MS = [1200, 2400];
@@ -100,6 +113,7 @@ export interface StartInterviewRequest {
     timer_enabled: boolean;
     time_per_question: number | null;
     mode: string;
+    candidate_context?: string;
 }
 
 export interface QuestionOut {

@@ -4,6 +4,12 @@ import { aiAnalyzeResumeFile, aiAnalyzeResumeText, ResumeAIResult } from "../ser
 import multer from "multer";
 import { refreshElevateScore } from "../utils/elevateScore";
 
+function historicalAtsScore(score: number | null, grade: string | null, breakdown: string | null) {
+    // Older no-JD analyses could store zero without any scored ATS criteria.
+    const hasBreakdown = Boolean(breakdown?.trim() && !/^\{\s*\}$/.test(breakdown.trim()));
+    return score === 0 && !grade && !hasBreakdown ? null : score;
+}
+
 // Multer — memory storage (no disk writes needed)
 export const upload = multer({
     storage: multer.memoryStorage(),
@@ -85,7 +91,7 @@ export async function analyzeResumeFile(req: Request, res: Response) {
 
         // 2. Save to Supabase via Prisma
         const saved = await saveResumeAnalysis(userId, aiResult, file.originalname);
-        await refreshElevateScore(userId);
+        await refreshElevateScore(userId, "resume:" + saved.id);
 
         // 3. Return to frontend
         return res.status(200).json({
@@ -119,7 +125,7 @@ export async function analyzeResumeText(req: Request, res: Response) {
             typeof jobDescription === "string" ? jobDescription.trim() || undefined : undefined
         );
         const saved    = await saveResumeAnalysis(userId, aiResult);
-        await refreshElevateScore(userId);
+        await refreshElevateScore(userId, "resume:" + saved.id);
 
         return res.status(200).json({
             analysisId:      saved.id,
@@ -142,7 +148,7 @@ export async function getResumeHistory(req: Request, res: Response) {
 
         const analyses = await prisma.resumeAnalysis.findMany({
             where:   { userId },
-            orderBy: { createdAt: "desc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             select: {
                 id:           true,
                 fileName:     true,
@@ -151,12 +157,22 @@ export async function getResumeHistory(req: Request, res: Response) {
                 scoreGrade:   true,
                 atsScore:     true,
                 atsGrade:     true,
+                atsBreakdown: true,
                 scoreFeedback: true,
+                skills: true,
+                scoreBreakdown: true,
                 createdAt:    true,
             },
         });
 
-        return res.status(200).json({ analyses });
+        return res.status(200).json({
+            analyses: analyses.map(({ skills, scoreBreakdown, atsBreakdown, ...analysis }) => ({
+                ...analysis,
+                atsScore: historicalAtsScore(analysis.atsScore, analysis.atsGrade, atsBreakdown),
+                skills: JSON.parse(skills || "[]"),
+                scoreBreakdown: JSON.parse(scoreBreakdown || "{}"),
+            })),
+        });
     } catch (err) {
         console.error("getResumeHistory error:", err);
         return res.status(500).json({ message: "Something went wrong." });
@@ -209,7 +225,7 @@ export async function getResumeDetail(req: Request, res: Response) {
                 verdict:       a.scoreFeedback,
             },
             ats: {
-                ats_score:       a.atsScore,
+                ats_score:       historicalAtsScore(a.atsScore, a.atsGrade, a.atsBreakdown),
                 ats_grade:       a.atsGrade,
                 will_pass_ats:   a.willPassAts,
                 breakdown:       JSON.parse(a.atsBreakdown        ?? "{}"),

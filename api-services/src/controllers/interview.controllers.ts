@@ -58,6 +58,16 @@ export async function startInterview(req: Request, res: Response) {
         }
 
         const normalizedInterviewType = normalizeInterviewType(interviewType);
+        const [resume, lastSession] = await Promise.all([
+            prisma.resumeAnalysis.findFirst({
+                where: { userId }, orderBy: { createdAt: "desc" },
+                select: { skills: true, summary: true },
+            }),
+            prisma.interviewSession.findFirst({
+                where: { userId, role, status: "completed" }, orderBy: { completedAt: "desc" },
+                select: { summaryStrengths: true, summaryWeaknesses: true },
+            }),
+        ]);
 
         // 1. Call Python AI service
         const aiResponse = await aiStartInterview(userId, {
@@ -69,6 +79,7 @@ export async function startInterview(req: Request, res: Response) {
             timer_enabled: timerEnabled ?? false,
             time_per_question: timePerQuestion ?? null,
             mode: mode ?? "interview",
+            candidate_context: resume || lastSession ? JSON.stringify({ resume, lastSession }).slice(0, 1800) : "",
         }, 90000);
 
         const generatedQuestions = aiResponse.questions?.length
@@ -401,7 +412,7 @@ export async function getSessionSummary(req: Request, res: Response) {
                 completedAt: new Date(),
             },
         });
-        await refreshElevateScore(userId);
+        await refreshElevateScore(userId, "interview:" + session.id);
 
         return res.status(200).json({
             sessionId: session.id,
@@ -824,7 +835,7 @@ export async function getDsaSessionSummary(req: Request, res: Response) {
                 completedAt: new Date(),
             },
         });
-        await refreshElevateScore(userId);
+        await refreshElevateScore(userId, "interview:" + session.id);
 
         return res.status(200).json({
             sessionId: session.id,

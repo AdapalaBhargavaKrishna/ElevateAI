@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import type { Prisma } from "@prisma/client";
 
 type RoadmapPhaseProgress = { phaseNumber?: number; completed?: boolean };
 type RoadmapDataShape = { phases?: unknown[] };
@@ -7,8 +8,8 @@ function clamp100(value: number): number {
   return Math.min(Math.max(value, 0), 100);
 }
 
-export async function computeElevateScore(userId: string): Promise<number> {
-  const sessions = await prisma.interviewSession.findMany({
+async function measureReadiness(userId: string, db: Prisma.TransactionClient) {
+  const sessions = await db.interviewSession.findMany({
     where: { userId, status: "completed", totalScore: { not: null } },
     orderBy: { completedAt: "desc" },
     take: 10,
@@ -18,17 +19,16 @@ export async function computeElevateScore(userId: string): Promise<number> {
   const interviewAvg =
     sessions.length > 0
       ? sessions.reduce((sum, item) => sum + (item.totalScore ?? 0), 0) / sessions.length
-      : 0;
+      : null;
 
-  const latestResume = await prisma.resumeAnalysis.findFirst({
+  const latestResume = await db.resumeAnalysis.findFirst({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { atsScore: true, overallScore: true },
+    select: { overallScore: true },
   });
-  const atsScore = latestResume?.atsScore ?? 0;
-  const resumeScore = latestResume?.overallScore ?? 0;
+  const resumeScore = latestResume?.overallScore ?? null;
 
-  const roadmaps = await prisma.roadmap.findMany({
+  const roadmaps = await db.roadmap.findMany({
     where: { userId },
     select: { phaseProgress: true, roadmapData: true },
   });
@@ -46,16 +46,16 @@ export async function computeElevateScore(userId: string): Promise<number> {
       // ignore malformed roadmap data
     }
   }
-  const roadmapPct = totalPhases > 0 ? (completedPhases / totalPhases) * 100 : 0;
+  const roadmapPct = totalPhases > 0 ? (completedPhases / totalPhases) * 100 : null;
 
-  const attempts = await prisma.assessmentAttempt.findMany({
+  const attempts = await db.assessmentAttempt.findMany({
     where: { userId },
     select: { passed: true },
   });
   const assessmentPct =
-    attempts.length > 0 ? (attempts.filter((attempt) => attempt.passed).length / attempts.length) * 100 : 0;
+    attempts.length > 0 ? (attempts.filter((attempt) => attempt.passed).length / attempts.length) * 100 : null;
 
-  const userInfo = await prisma.userInfo.findUnique({
+  const userInfo = await db.userInfo.findUnique({
     where: { userId },
     include: {
       skills: true,
@@ -66,7 +66,7 @@ export async function computeElevateScore(userId: string): Promise<number> {
     },
   });
 
-  let profilePct = 0;
+  let profilePct: number | null = null;
   if (userInfo) {
     const checks = [
       Boolean(userInfo.phone),
@@ -83,22 +83,35 @@ export async function computeElevateScore(userId: string): Promise<number> {
     profilePct = (checks.filter(Boolean).length / checks.length) * 100;
   }
 
-  const rawScore =
-    clamp100(interviewAvg) * 0.35 +
-    clamp100(atsScore) * 0.2 +
-    clamp100(resumeScore) * 0.1 +
-    clamp100(roadmapPct) * 0.15 +
-    clamp100(assessmentPct) * 0.1 +
-    clamp100(profilePct) * 0.1;
-
-  return Math.min(Math.round(rawScore), 100);
+  const signals = { interview: interviewAvg, resume: resumeScore, roadmap: roadmapPct, assessment: assessmentPct, profile: profilePct };
+  const weights = { interview: 0.35, resume: 0.3, roadmap: 0.15, assessment: 0.1, profile: 0.1 };
+  let total = 0;
+  let presentWeight = 0;
+  for (const key of Object.keys(weights) as (keyof typeof weights)[]) {
+    const score = signals[key];
+    if (score === null) continue;
+    total += weights[key] * clamp100(score);
+    presentWeight += weights[key];
+  }
+  return { score: presentWeight ? Math.round(total / presentWeight) : 0, signals };
 }
 
-export async function refreshElevateScore(userId: string): Promise<number> {
-  const score = await computeElevateScore(userId);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { elevateScore: score },
+export async function computeElevateScore(userId: string): Promise<number> {
+  return (await measureReadiness(userId, prisma)).score;
+}
+
+export async function refreshElevateScore(userId: string, event?: string): Promise<number> {
+  return prisma.$transaction(async (db) => {
+    await db.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const { score, signals } = await measureReadiness(userId, db);
+    await db.user.update({ where: { id: userId }, data: { elevateScore: score } });
+    if (event) {
+      await db.readinessSnapshot.upsert({
+        where: { userId_event: { userId, event } },
+        create: { userId, event, score, signals },
+        update: {},
+      });
+    }
+    return score;
   });
-  return score;
 }

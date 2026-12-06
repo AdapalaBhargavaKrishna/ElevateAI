@@ -24,8 +24,23 @@ model User {
   resumeAnalyses   ResumeAnalysis[]
   roadmaps         Roadmap[]
   assessmentAttempts AssessmentAttempt[]
+  readinessSnapshots ReadinessSnapshot[]
 
   @@map("users")
+}
+
+model ReadinessSnapshot {
+  id        String   @id @default(cuid())
+  userId    String
+  event     String
+  score     Int
+  signals   Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, event])
+  @@index([userId, createdAt])
+  @@map("readiness_snapshots")
 }
 
 model UserInfo {
